@@ -70,7 +70,7 @@ def leer(ruta):
     if not ruta.exists():
         return []
     with ruta.open(encoding="utf-8-sig", newline="") as f:
-        return list(csv.DictReader(f))
+        return list(csv.DictReader(f, restval=""))
 
 
 def escribir(ruta, filas):
@@ -87,7 +87,8 @@ def buscar_duplicado(filas, url=None, empresa=None, puesto=None):
     if url:
         destino = normalizar_url(url)
         for fila in filas:
-            if normalizar_url(fila["url"]) == destino:
+            url_guardada = fila.get("url")
+            if url_guardada and normalizar_url(url_guardada) == destino:
                 return fila, "misma URL"
     clave = clave_oferta({"empresa": empresa, "puesto": puesto})
     if clave:
