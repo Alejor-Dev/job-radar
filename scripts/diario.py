@@ -113,6 +113,7 @@ def buscar(detalle=False, extra=()):
                 print(linea)
         if salida.returncode != 0:
             print(salida.stderr[-1500:])
+    salida.check_returncode()
     ruta = RAIZ / "candidatos.json"
     return ofertas.json.loads(ruta.read_text(encoding="utf-8")) if ruta.exists() else []
 
@@ -134,7 +135,11 @@ def main():
     cargar_env()
     hoy = dt.date.today().isoformat()
     carpeta = POSTULACIONES / hoy
-    candidatos = [] if args.sin_buscar else buscar(args.detalle, argumentos_de_filtro(args))
+    try:
+        candidatos = [] if args.sin_buscar else buscar(args.detalle, argumentos_de_filtro(args))
+    except subprocess.CalledProcessError as error:
+        print(f"La búsqueda falló (código {error.returncode}).", file=sys.stderr)
+        return error.returncode
     print(f"Candidatas de buscar.py: {len(candidatos)}")
 
     filas = ofertas.leer(ofertas.CSV_DEFECTO)
