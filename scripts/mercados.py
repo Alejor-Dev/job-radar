@@ -22,6 +22,8 @@ def modalidad(lugar):
 
 
 def clasificar(oferta, mercados, residencia, region, globales, excluir):
+    if normalizar_texto(residencia) == "argentina":
+        return desde_argentina(oferta, mercados, excluir)
     original = oferta["ubicacion"] or ""
     lugar = normalizar_texto(original)
     modo = oferta.get("modalidad") or modalidad(lugar)
@@ -58,3 +60,63 @@ def clasificar(oferta, mercados, residencia, region, globales, excluir):
     else:
         prioridad = 1
     return dict(mercado=mercado, modalidad=modo, prioridad=prioridad)
+
+
+# El país indicado por una bolsa suele ser el lugar de trabajo, no la sede.
+REGION_AR = r"(?:latam|latin america|latinoamerica|america latina|south america|sudamerica|americas)"
+ALCANCE = rf"(?:{REGION_AR}|argentina|worldwide|anywhere in the world)"
+RESTRICCION = re.compile(
+    r"\b(?:excluding|except|excludes|not available in|excepto|excluye) (?:argentina|latam)\b"
+    r"|\b(?:us|u s|usa|united states|canada|emea|europe|eu|uk|apac|brazil|mexico|india|spain) only\b"
+    r"|\b(?:must (?:already )?(?:reside|live|be based|be located|be authorized to work) in|"
+    r"residencia obligatoria en|debes residir en|remote only in|remote within|only open to candidates in) "
+    r"(?:the )?(?:us|u s|usa|united states|canada|europe|uk|eu|spain|germany|brazil|mexico|india|"
+    r"chile|colombia|uruguay|peru|brasil|espana|alemania|canada|north america)\b"
+)
+
+
+def desde_argentina(oferta, mercados, excluir):
+    ub = oferta.get("ubicacion") or ""
+    lugar = normalizar_texto(ub)
+    titulo = normalizar_texto(oferta.get("puesto"))
+    texto = normalizar_texto(oferta.get("texto") or oferta.get("notas"))
+    if excluir.search(ub) or excluir.search(oferta.get("texto") or oferta.get("notas") or ""):
+        return None
+    if RESTRICCION.search(f"{lugar} {titulo} {texto}"):
+        return None
+
+    explicita = modalidad(f"{lugar} {titulo}")
+    modo = oferta.get("modalidad")
+    if modo not in ("Híbrido", "Presencial") and explicita != "Sin confirmar":
+        modo = explicita
+    if re.search(r"\b(?:this (?:role|position) is (?:a )?(?:hybrid|on site|onsite)|"
+                 r"not a remote (?:position|role)|modalidad (?:hibrida|presencial))\b", texto):
+        modo = "Híbrido" if re.search(r"\b(?:hybrid|hibrida)\b", texto) else "Presencial"
+    if not modo or modo == "Sin confirmar":
+        modo = "Sin confirmar"
+        if re.search(r"\b(fully remote|100 remote|100 remoto|remote from|remote in|remoto desde|remote position|work from anywhere)\b", texto):
+            modo = "Remoto"
+    local = bool(re.search(r"\b(argentina|buenos aires|caba|amba|mar del plata|neuquen|tucuman|mendoza|rosario|la plata|bariloche)\b", lugar))
+    if re.search(r"\bcordoba\b", lugar) and not re.search(r"\b(spain|espana|mexico|colombia)\b", lugar):
+        local = True
+    if "Argentina" in mercados and mercados["Argentina"].search(lugar):
+        local = True
+    exterior = any(p != "Argentina" and patron.search(lugar) for p, patron in mercados.items())
+    global_ = bool(re.search(r"\b(worldwide|anywhere|global)\b", lugar))
+    regional = bool(re.search(rf"\b{REGION_AR}\b", lugar))
+    alcance = re.search(rf"\b(?:remote (?:in|from|across|within)|remoto (?:en|desde)|work from|"
+                         rf"open to candidates (?:in|from)|hiring (?:in|across)) (?:the )?({ALCANCE})\b",
+                         f"{titulo} {texto}")
+    if modo == "Remoto" and (global_ or regional or (local and exterior) or alcance):
+        if global_ or (alcance and alcance[1] in ("worldwide", "anywhere in the world")):
+            mercado = "Global"
+        elif local and not (exterior or regional) and (not alcance or alcance[1] == "argentina"):
+            mercado = "Argentina"
+        else:
+            mercado = "Regional"
+        return dict(mercado=mercado, modalidad=modo, prioridad=int(mercado == "Argentina"))
+    if local:
+        return dict(mercado="Argentina", modalidad=modo, prioridad=1)
+    if modo == "Remoto" and lugar in ("", "remote", "remoto", "remota", "fully remote", "100 remote"):
+        return dict(mercado="Alcance sin confirmar", modalidad=modo, prioridad=2)
+    return None

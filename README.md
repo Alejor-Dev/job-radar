@@ -1,18 +1,20 @@
-# Job Radar International 2.1 · en desarrollo
+# Job Radar International 2.1.1 · en desarrollo
 
-La configuración de ejemplo busca en 29 mercados extranjeros y Argentina con las fuentes existentes.
-Si ya tenés un `config.json`, copiá el bloque `mercados` de `config.example.json` para activar el modo internacional.
-Cada clave es un país y sus valores son nombres alternativos o ciudades. Eliminá los destinos que no te interesen.
-Sin ese bloque se usa el filtro clásico. La búsqueda regional y global se controla con `lugar_si` y `lugar_global`.
+El perfil de Argentina busca trabajar sin mudarse. Para activarlo, usá `"pais": "Argentina"` y el bloque
+`mercados` de `config.example.json`. Sin ese bloque se mantiene el filtro clásico.
+
+- **Remoto internacional desde Argentina** agrupa puestos remotos globales, regionales o con Argentina
+  entre los países admitidos. La ubicación del aviso no garantiza que la empresa tenga sede extranjera.
+- **Argentina** incluye puestos remotos, híbridos y presenciales. Cuando falta la modalidad, se indica.
+- **Por confirmar** separa los puestos remotos sin alcance geográfico. No generan borradores ni entran en
+  `agente.py --cola`. El total de candidatos de la búsqueda incluye los avisos por confirmar.
+- Se excluyen los trabajos exclusivamente presenciales o híbridos fuera de Argentina y los remotos
+  limitados a otros países. Los filtros son heurísticos. Confirmá las condiciones antes de postularte.
+- El reporte y el agente vuelven a filtrar los pendientes antiguos usando el texto disponible en el CSV.
+  No se borran filas. En modo internacional, incluso con `--enviar`, solo se generan borradores.
 
 - Ejecutá `python scripts/buscar.py --detalle` para generar `candidatos.json` o
   `python scripts/diario.py` para registrar y armar el reporte local.
-- Dentro de cada sección se muestran primero las vacantes remotas globales, regionales o con varios países que incluyen tu residencia.
-  Después vienen las internacionales y las de alcance incierto. Las exclusivamente locales quedan al final.
-  Dentro de cada grupo se prioriza el ajuste técnico.
-- El mercado describe el lugar anunciado. **Verificá la elegibilidad**. Un aviso remoto en Canadá puede exigir residencia allí.
-  Los filtros reconocen algunas restricciones explícitas, pero todavía no verifican visas ni relocalización.
-  En modo internacional, incluso con `--enviar`, solo se generan borradores.
 - Himalayas consulta tanto el país de residencia como páginas internacionales. Get on Board conserva los destinos del anuncio.
   La cobertura depende de las fuentes y de las páginas consultadas.
 - Mantené los datos personales en archivos locales. El flujo original de búsqueda diaria en Actions sube
@@ -46,7 +48,7 @@ Una fuente vacía respondió sin avisos. Una parcial entregó algunos antes de f
 La siguiente corrida con avisos y sin errores marca la recuperación. Las rachas requieren conservar el archivo entre ejecuciones.
 No se activan alertas externas. Si fallan todas las consultas, el proceso devuelve un error.
 
-### Prueba de cobertura del 16 de diciembre de 2026
+### Prueba histórica de 2.1 con el filtro anterior, del 16 de diciembre de 2026
 
 Se descargaron respuestas públicas y se reprodujeron localmente con la configuración de ejemplo y el CSV inicialmente vacío.
 Se procesaron 17.758 avisos, 17.074 URLs únicas y 947 candidatas para revisión.

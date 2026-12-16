@@ -30,7 +30,7 @@ CAMPOS = [
     "fecha", "fuente", "empresa", "puesto", "ubicacion", "modalidad", "url",
     "estado", "contacto", "notas", "requisitos", "ajuste", "verificacion",
     "fecha_publicacion", "proximo_paso", "motivo_descarte", "postulada_el",
-    "ultima_actualizacion", "mercado", "prioridad",
+    "ultima_actualizacion", "mercado", "prioridad", "grupo",
 ]
 ESTADOS = {"nueva", "aplicada", "respondida", "entrevista", "oferta", "rechazada", "descartada"}
 AJUSTES = {"", "alto", "medio", "bajo"}

@@ -26,7 +26,7 @@ class Internacional(unittest.TestCase):
 
     def test_orden(self):
         for lugar, prioridad in [("Remote LATAM", 0), ("Worldwide Remote", 0),
-                                 ("Remote Canada, Argentina", 0), ("Madrid", 1), ("Argentina", 2)]:
+                                 ("Remote Canada, Argentina", 0), ("Argentina", 1), ("Remote", 2)]:
             with self.subTest(lugar=lugar):
                 self.assertEqual(self.evaluar(lugar)["prioridad"], prioridad)
 
@@ -34,15 +34,34 @@ class Internacional(unittest.TestCase):
         self.assertEqual(self.evaluar("Remote - US only", "LATAM"), "ubicacion")
         self.assertEqual(self.evaluar("Worldwide", "x " * 900 + "Must live in the US"), "ubicacion")
 
-    def test_modalidad(self):
-        self.assertEqual(self.evaluar("Berlin")["modalidad"], "Sin confirmar")
-        self.assertEqual(self.evaluar("Híbrido Madrid")["modalidad"], "Híbrido")
-        self.assertEqual(self.evaluar("Remote")["mercado"], "Alcance sin confirmar")
+    def test_modalidad_local(self):
+        for lugar, modo in [("Presencial Buenos Aires", "Presencial"), ("Híbrido Córdoba", "Híbrido"), ("Híbrido CABA", "Híbrido"),
+                            ("Remote Argentina", "Remoto"), ("Argentina", "Sin confirmar")]:
+            with self.subTest(lugar=lugar):
+                aviso = self.evaluar(lugar)
+                self.assertEqual(aviso["modalidad"], modo)
+                self.assertEqual(aviso["grupo"], "argentina")
 
-    def test_mercado(self):
-        self.assertEqual(self.evaluar("São Paulo")["mercado"], "Brasil")
-        self.assertEqual(self.evaluar("Berlin, Germany")["mercado"], "Alemania")
-        self.assertEqual(self.evaluar("Australia")["mercado"], "Australia")
+    def test_exterior(self):
+        for lugar in ["Madrid", "Híbrido Madrid", "On-site Berlin", "Remote Canada",
+                      "São Paulo", "Remote Europe", "US only", "Australia", "Hybrid LATAM", "Córdoba, España"]:
+            with self.subTest(lugar=lugar):
+                self.assertEqual(self.evaluar(lugar), "ubicacion")
+
+    def test_alcance(self):
+        self.assertEqual(self.evaluar("Remote")["grupo"], "revisar")
+        for lugar, texto in [("Remote LATAM", ""), ("Remote Worldwide", ""),
+                             ("Remote Canada, Argentina", ""), ("Remote", "Work from Argentina"),
+                             ("United States", "Fully remote from Latin America")]:
+            with self.subTest(lugar=lugar):
+                self.assertEqual(self.evaluar(lugar, texto)["grupo"], "internacional")
+        for texto in ["This role is hybrid", "Excluding Argentina", "Must reside in Mexico", "US only", "Remote within Canada"]:
+            self.assertEqual(self.evaluar("Worldwide remote", texto), "ubicacion")
+
+    def test_historial(self):
+        self.assertEqual(buscar.grupo_pendiente(dict(ubicacion="Madrid", modalidad="Híbrido")), "excluida")
+        self.assertEqual(buscar.grupo_pendiente(dict(ubicacion="Remote")), "revisar")
+        self.assertEqual(buscar.grupo_pendiente(dict(ubicacion="Argentina")), "argentina")
 
     def test_clasico(self):
         with patch.object(buscar, "MERCADOS", {}):

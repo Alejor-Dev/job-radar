@@ -21,7 +21,7 @@ import unicodedata
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import ofertas  # noqa: E402
-from buscar import json_de, limpiar, obtener  # noqa: E402
+from buscar import grupo_pendiente, json_de, limpiar, obtener  # noqa: E402
 from config import CONFIG  # noqa: E402
 
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
@@ -229,6 +229,7 @@ def main():
     filas = ofertas.leer(ofertas.CSV_DEFECTO)
     if args.cola:
         pendientes = [f for f in filas if f["estado"] == "nueva" and f["url"]
+                      and grupo_pendiente(f) not in {"excluida", "revisar"}
                       and (args.rehacer or not f.get("proximo_paso", "").startswith("Postulación"))]
         pendientes.sort(key=ofertas.orden_cola)
         objetivo = pendientes[:args.cola]

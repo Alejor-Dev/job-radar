@@ -108,6 +108,8 @@ def desde_ashby(slug, fallos):
     for j in (datos or {}).get("jobs", []):
         secundarias = " ".join(s.get("location", "") for s in j.get("secondaryLocations") or [])
         yield dict(
+            modalidad={"Remote": "Remoto", "Hybrid": "Híbrido", "OnSite": "Presencial"}.get(
+                j.get("workplaceType"), "Remoto" if j.get("isRemote") else None),
             fuente="Ashby", empresa=slug, puesto=j.get("title", ""),
             ubicacion=f"{j.get('location', '')} {secundarias}".strip(), url=j.get("jobUrl", ""),
             fecha=(j.get("publishedAt") or "")[:10], texto=limpiar(j.get("descriptionPlain") or j.get("descriptionHtml")),
@@ -123,6 +125,7 @@ def desde_workable(slug, fallos):
         # Workable repite el país y a veces manda null: sin "None" y sin repetidos.
         ubicacion = " ".join(dict.fromkeys(p for p in partes if p))
         yield dict(
+            modalidad="Remoto" if j.get("telecommuting") is True else None,
             fuente="Workable", empresa=(datos or {}).get("name") or slug, puesto=j.get("title", ""),
             ubicacion=ubicacion,
             url=j.get("url") or j.get("shortlink") or "", fecha=(j.get("published_on") or j.get("created_at") or "")[:10],
@@ -186,7 +189,7 @@ def desde_getonbrd(consulta, fallos):
             yield dict(
                 fuente="Get on Board", empresa=compania.get("name") or "", puesto=a.get("title", ""),
                 ubicacion=", ".join(paises) if MERCADOS or PAIS in paises else "Latin America",
-                modalidad="Remoto" if remoto else "Sin confirmar",
+                modalidad={"fully_remote": "Remoto", "hybrid": "Híbrido", "no_remote": "Presencial"}.get(a.get("remote_modality")),
                 url=(j.get("links") or {}).get("public_url", ""), fecha=fecha_de_epoch(a.get("published_at")),
                 texto=limpiar(f"{a.get('description', '')} {a.get('functions', '')}"),
             )
@@ -255,6 +258,8 @@ def motivo_de_rechazo(o, hoy, f):
         if not datos:
             return "ubicacion"
         o.update(datos)
+        if PAIS.lower() == "argentina":
+            o["grupo"] = grupo(datos)
     elif LUGAR_NO.search(o["ubicacion"]) or not (LUGAR_GLOBAL.search(o["ubicacion"]) or LUGAR_SI.search(o["ubicacion"] + " " + o["texto"][:1500])):
         return "ubicacion"
     if o["fecha"]:
@@ -274,6 +279,20 @@ def motivo_de_rechazo(o, hoy, f):
     if f["palabras_no"] and f["palabras_no"].search(todo):
         return "palabra excluida"
     return None
+
+
+def grupo_pendiente(fila):
+    """También filtra el historial previo a 2.1.1, sin borrar registros."""
+    if not MERCADOS or PAIS.lower() != "argentina":
+        return "general"
+    if fila.get("grupo"):
+        return fila["grupo"]
+    datos = clasificar(fila, MERCADOS, PAIS, LUGAR_SI, LUGAR_GLOBAL, LUGAR_NO)
+    return grupo(datos) if datos else "excluida"
+
+
+def grupo(datos):
+    return {"Argentina": "argentina", "Alcance sin confirmar": "revisar"}.get(datos["mercado"], "internacional")
 
 
 def autocomprobacion():

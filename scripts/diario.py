@@ -29,6 +29,7 @@ from email.message import EmailMessage
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from buscar import grupo_pendiente
 import monitoreo
 import ofertas  # noqa: E402
 from config import CONFIG, agregar_filtros, argumentos_de_filtro, cargar_env  # noqa: E402
@@ -151,6 +152,7 @@ def main():
         datos = {
             "fuente": c.get("fuente", ""), "empresa": c.get("empresa", ""), "puesto": c.get("puesto", ""),
             "ubicacion": c.get("ubicacion", ""), "modalidad": c.get("modalidad", "Sin confirmar"), "url": c.get("url", ""),
+            "grupo": c.get("grupo", ""),
             "mercado": c.get("mercado", ""), "prioridad": str(c.get("prioridad", "")),
             "ajuste": ajuste, "verificacion": "sin_verificar", "fecha_publicacion": c.get("fecha", ""),
             "notas": c.get("extracto", "")[:1500],
@@ -180,6 +182,8 @@ def main():
 
     enviadas, borradores = [], []
     for c, datos in nuevas:
+        if datos["grupo"] == "revisar":
+            continue
         destinos = mails_utiles(c.get("emails") or [], c.get("url", ""))
         if not destinos:
             continue
@@ -201,7 +205,13 @@ def main():
                             proximo_paso="Seguimiento a los 5-7 días hábiles", ultima_actualizacion=hoy)
     ofertas.escribir(ofertas.CSV_DEFECTO, filas)
 
-    cola = sorted((f for f in filas if f["estado"] == "nueva"), key=ofertas.orden_cola)
+    grupos = {"internacional": [], "argentina": [], "revisar": [], "general": []}
+    for fila in sorted(filas, key=ofertas.orden_cola):
+        if fila["estado"] == "nueva":
+            categoria = grupo_pendiente(fila)
+            if categoria in grupos:
+                grupos[categoria].append(fila)
+    cola = grupos["internacional"] + grupos["argentina"] + grupos["general"]
     con_mail = [f for f in cola if "@" in f.get("contacto", "")]
     sin_mail = [f for f in cola if "@" not in f.get("contacto", "")]
     aplicadas_hoy = [f for f in filas if f["estado"] == "aplicada" and f.get("postulada_el") == hoy]
@@ -213,10 +223,16 @@ def main():
         reporte += ["Verificá residencia, autorización laboral y modalidad antes de aplicar.", ""]
     reporte.append(f"## Enviadas hoy ({len(aplicadas_hoy)})")
     reporte += [f"{detalle(f)} → {f['contacto']}" for f in aplicadas_hoy] or ["- ninguna"]
-    reporte += ["", f"## Con email, revisar y enviar ({len(con_mail)})"]
-    reporte += [f"{detalle(f)} → {f['contacto']} | {f['url']} | {f.get('proximo_paso', '')}" for f in con_mail] or ["- ninguna"]
-    reporte += ["", f"## Sin email, aplicar en el link ({len(sin_mail)})"]
-    reporte += [f"{detalle(f)} | {f['url']}" for f in sin_mail] or ["- ninguna"]
+    for clave, titulo in (("internacional", "Remoto internacional desde Argentina"),
+                          ("argentina", "Argentina · remoto, híbrido y presencial"),
+                          ("revisar", "Remoto · confirmar si acepta Argentina"),
+                          ("general", "Otras pendientes")):
+        if not grupos[clave]:
+            continue
+        reporte += ["", f"## {titulo} ({len(grupos[clave])})"]
+        for fila in grupos[clave]:
+            contacto = f" | {fila['contacto']} | {fila.get('proximo_paso', '')}" if fila.get("contacto") else ""
+            reporte.append(f"{detalle(fila)} | {fila['url']}{contacto}")
     if not args.sin_buscar:
         reporte.extend(monitoreo.resumen(RAIZ))
     POSTULACIONES.mkdir(exist_ok=True)
