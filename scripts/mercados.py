@@ -82,6 +82,12 @@ def desde_argentina(oferta, mercados, excluir):
     texto = normalizar_texto(oferta.get("texto") or oferta.get("notas"))
     if excluir.search(ub) or excluir.search(oferta.get("texto") or oferta.get("notas") or ""):
         return None
+    restricciones = re.sub(r"\b(?:no relocation (?:is )?required|relocation (?:is )?not required)\b", "", texto)
+    if re.search(r"\b(?:relocation (?:is )?required|must (?:be willing to )?relocate|"
+                 r"relocalizacion obligatoria|requiere reubicacion|must have (?:a )?us work permit|"
+                 r"(?:only|solo) (?:candidates|residentes) (?:based in|en) (?:the )?(?:usa|us|mexico|canada|chile|spain|espana)|"
+                 r"(?:us|eu) (?:residents|citizens) only)\b", restricciones):
+        return None
     if RESTRICCION.search(f"{lugar} {titulo} {texto}"):
         return None
 
@@ -94,16 +100,21 @@ def desde_argentina(oferta, mercados, excluir):
         modo = "Híbrido" if re.search(r"\b(?:hybrid|hibrida)\b", texto) else "Presencial"
     if not modo or modo == "Sin confirmar":
         modo = "Sin confirmar"
-        if re.search(r"\b(fully remote|100 remote|100 remoto|remote from|remote in|remoto desde|remote position|work from anywhere)\b", texto):
+        if re.search(r"\b(li remote|fully remote|100 remote|100 remoto|remote from|remote in|remoto desde|remote position|work from anywhere)\b", texto):
             modo = "Remoto"
+        elif re.search(r"\b(li hybrid|trabajo hibrido|esquema hibrido)\b", texto):
+            modo = "Híbrido"
+        elif re.search(r"\b(li onsite|trabajo presencial)\b", texto):
+            modo = "Presencial"
     local = bool(re.search(r"\b(argentina|buenos aires|caba|amba|mar del plata|neuquen|tucuman|mendoza|rosario|la plata|bariloche)\b", lugar))
     if re.search(r"\bcordoba\b", lugar) and not re.search(r"\b(spain|espana|mexico|colombia)\b", lugar):
         local = True
     if "Argentina" in mercados and mercados["Argentina"].search(lugar):
         local = True
     exterior = any(p != "Argentina" and patron.search(lugar) for p, patron in mercados.items())
-    global_ = bool(re.search(r"\b(worldwide|anywhere|global)\b", lugar))
-    regional = bool(re.search(rf"\b{REGION_AR}\b", lugar))
+    global_ = bool(re.search(r"\b(worldwide|anywhere|global)\b", lugar) or
+                   re.search(r"\b(?:work from anywhere in the world|remote worldwide|remote anywhere)\b", texto))
+    regional = bool(re.search(rf"\b{REGION_AR}\b", f"{lugar} {titulo}"))
     alcance = re.search(rf"\b(?:remote (?:in|from|across|within)|remoto (?:en|desde)|work from|"
                          rf"open to candidates (?:in|from)|hiring (?:in|across)) (?:the )?({ALCANCE})\b",
                          f"{titulo} {texto}")

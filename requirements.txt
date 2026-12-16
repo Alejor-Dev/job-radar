@@ -1,1 +1,2 @@
 scrapling[fetchers]>=0.3
+tzdata; platform_system == "Windows"

@@ -1,4 +1,4 @@
-# Job Radar International 2.1.1 · en desarrollo
+# Job Radar International 2.2 · en desarrollo
 
 El perfil de Argentina busca trabajar sin mudarse. Para activarlo, usá `"pais": "Argentina"` y el bloque
 `mercados` de `config.example.json`. Sin ese bloque se mantiene el filtro clásico.
@@ -21,10 +21,49 @@ El perfil de Argentina busca trabajar sin mudarse. Para activarlo, usá `"pais":
   el CSV y las postulaciones al repositorio. No lo actives con datos privados en un fork público.
 - Pruebas sin red: `python -m unittest discover -s tests`.
 
-## Cobertura y seguimiento en 2.1
+## Trabajo desde Argentina en 2.2
 
-La configuración incluye 13 integraciones y 138 entradas entre empresas, búsquedas y portales.
-Se incorporaron 36 tableros, entre ellos LatamCent, Apply Digital, trivago, HelloFresh, MongoDB y OpenAI.
+Instalá las dependencias con `python -m pip install -r requirements.txt`. En Windows se incluye
+`tzdata` para interpretar cambios de horario. Si ya tenés `config.json`, podés copiar las tres claves
+siguientes dentro de ese archivo. El ejemplo de La Plata es opcional y el filtro local viene desactivado.
+
+```json
+{
+  "zona_local": {"provincia": "Buenos Aires", "ciudad": "La Plata", "radio_km": 25},
+  "horario_ar": ["09:00", "18:00"],
+  "empresas_exterior": ["Sezzle", "GitLab"]
+}
+```
+
+- Con `radio_km` en `null`, se filtra por provincia o ciudad según los campos que completes.
+  Con un radio, la ciudad y la provincia identifican el origen y se admiten destinos de otras provincias
+  dentro de ese radio. Solo se aplica a puestos híbridos y presenciales. Las oficinas sin ubicación
+  precisa se separan para confirmar. Un filtro activo descarga una vez el catálogo público de
+  [GeoRef](https://apis.datos.gob.ar/georef/api/localidades?max=5000&campos=nombre,provincia,centroide)
+  en `.localidades.json`. Las distancias son en línea recta entre centros de localidades.
+  El cálculo se hace localmente. Para actualizar el catálogo, eliminá ese archivo y repetí la búsqueda.
+- `horario_ar` es una ventana diurna de referencia en hora argentina. Por ejemplo, para
+  `9 am - 5 pm ET` se muestra la conversión y la cantidad de horas en común en la fecha de consulta.
+  ET y PT cambian según la estación. UTC con desplazamiento entero y abreviaturas como EST son fijas.
+  No se excluye una oferta por su horario.
+- `empresas_exterior` es una lista editable de nombres exactos, sin distinguir mayúsculas.
+  Si una empresa de esa lista publica un puesto remoto ubicado en Argentina, se prioriza como internacional.
+  Una etiqueta regional indica dónde se admite trabajar y no garantiza el país de la empresa ni la moneda.
+- En el CSV y el reporte se muestran señales de contratación, moneda salarial USD o EUR, inglés y horario.
+  Una mención de inglés puede no ser obligatoria. El signo $ solo no determina la moneda.
+  A igual prioridad y ajuste, se ordena primero por moneda detectada y luego por modalidad contractor.
+  Los avisos anteriores conservan los datos originales y pueden tener campos vacíos.
+- Nuevas fuentes: [Empleos IT](https://www.empleosit.com.ar/rss/) por RSS,
+  [Desde Acá](https://desdeaca.com/trabajos/programador-remoto-argentina) y
+  [Zeo Consulting en HiringRoom](https://zeoconsulting.hiringroom.com/jobs) por sus listados públicos,
+  además del tablero de Sezzle en Greenhouse. Desde Acá y HiringRoom usan resúmenes de la primera página.
+  Los meses de antigüedad se estiman en 30 días y se excluyen al alcanzar el límite configurado.
+  Verificá el texto completo en el enlace original.
+
+## Cobertura y seguimiento
+
+La configuración incluye 16 integraciones y 142 entradas entre empresas, búsquedas y portales.
+En 2.1 se incorporaron 36 tableros, entre ellos LatamCent, Apply Digital, trivago, HelloFresh, MongoDB y OpenAI.
 Una empresa puede ofrecer relocalización para algunos puestos y exigir residencia local en otros.
 
 | Integración nueva | Entrada en fuentes.json | Alcance por ejecución |

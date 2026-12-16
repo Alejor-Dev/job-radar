@@ -17,6 +17,7 @@ entre pedidos. Si un sitio bloquea el acceso, se informa y se sigue con el resto
 import argparse
 import datetime as dt
 import html
+from functools import lru_cache
 import json
 import logging
 import pathlib
@@ -26,6 +27,9 @@ import time
 from urllib.parse import quote
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from cercania import cargar_zona
+from condiciones import condiciones
+from portales_ar import lectores_argentinos
 from mercados import clasificar, compilar_mercados
 from portales import lectores_internacionales
 from monitoreo import Monitor
@@ -42,6 +46,7 @@ LUGAR_SI = re.compile(F["lugar_si"], re.I)
 LUGAR_GLOBAL = re.compile(F["lugar_global"], re.I)
 LUGAR_NO = re.compile(F["lugar_no"], re.I)
 MERCADOS = compilar_mercados(CONFIG.get("mercados", {}))
+EXTERIOR = {e.casefold() for e in CONFIG.get("empresas_exterior", [])}
 PAIS = CONFIG.get("pais", "")
 ROCKETSHIP_LUGARES = "|".join(map(re.escape, F.get("rocketship_lugares", []))) or "x^"
 ANOS = re.compile(r"(\d{1,2})\s*\+?\s*(?:-\s*\d{1,2}\s*)?(?:years|year|yrs|años|anos)\b", re.I)
@@ -249,7 +254,7 @@ def compilar(f):
 def motivo_de_rechazo(o, hoy, f):
     if not PUESTO_SI.search(o["puesto"]):
         return "puesto"
-    if PUESTO_NO.search(o["puesto"]):
+    if PUESTO_NO.search(o["puesto"]) or PUESTO_NO.search(o.get("nivel", "")):
         return "seniority o stack"
     if not o["url"]:
         return "sin url"
@@ -260,8 +265,20 @@ def motivo_de_rechazo(o, hoy, f):
         o.update(datos)
         if PAIS.lower() == "argentina":
             o["grupo"] = grupo(datos)
+            if o["grupo"] == "argentina" and f.get("zona") and not f["zona"].evaluar(o):
+                return "fuera de zona"
+            if o["grupo"] == "revisar":
+                o.setdefault("motivo", "Confirmar si admite trabajar desde Argentina")
+            elif o["grupo"] == "internacional":
+                o["motivo"] = "Alcance mundial" if datos["mercado"] == "Global" else "Alcance regional o multinacional"
+            elif o["modalidad"] == "Remoto" and o.get("empresa", "").casefold() in EXTERIOR:
+                o.update(grupo="internacional", prioridad=0, motivo="Empresa del exterior · admite Argentina")
+            else:
+                o["motivo"] = "Ubicación en Argentina"
     elif LUGAR_NO.search(o["ubicacion"]) or not (LUGAR_GLOBAL.search(o["ubicacion"]) or LUGAR_SI.search(o["ubicacion"] + " " + o["texto"][:1500])):
         return "ubicacion"
+    if o.get("meses") and o["meses"] * 30 >= f["dias"]:
+        return "antigua"
     if o["fecha"]:
         try:
             if (hoy - dt.date.fromisoformat(o["fecha"])).days > f["dias"]:
@@ -281,14 +298,32 @@ def motivo_de_rechazo(o, hoy, f):
     return None
 
 
+@lru_cache(maxsize=1)
+def zona_historica():
+    return cargar_zona(CONFIG, RAIZ, json_de)
+
+
 def grupo_pendiente(fila):
     """También filtra el historial previo a 2.1.1, sin borrar registros."""
     if not MERCADOS or PAIS.lower() != "argentina":
         return "general"
     if fila.get("grupo"):
+        if fila["grupo"] == "argentina" and CONFIG.get("zona_local"):
+            zona = zona_historica()
+            if zona and not zona.evaluar(fila):
+                return "excluida"
         return fila["grupo"]
     datos = clasificar(fila, MERCADOS, PAIS, LUGAR_SI, LUGAR_GLOBAL, LUGAR_NO)
-    return grupo(datos) if datos else "excluida"
+    if not datos:
+        return "excluida"
+    if grupo(datos) == "argentina":
+        zona = zona_historica()
+        if zona:
+            copia = {**fila, **datos}
+            if not zona.evaluar(copia):
+                return "excluida"
+            return copia.get("grupo") or "argentina"
+    return grupo(datos)
 
 
 def grupo(datos):
@@ -339,6 +374,8 @@ def main():
         "getonbrd": desde_getonbrd, "himalayas": desde_himalayas,
         "remotive": desde_remotive, "remoteok": desde_remoteok,
     }
+    lectores.update(lectores_argentinos(obtener, limpiar))
+    f["zona"] = cargar_zona(CONFIG, RAIZ, json_de)
     lectores.update(lectores_internacionales(json_de, limpiar, RAIZ))
     monitor = Monitor(RAIZ)
     registradas = leer(CSV_DEFECTO)
@@ -364,6 +401,7 @@ def main():
                 if motivo:
                     rechazos[motivo] = rechazos.get(motivo, 0) + 1
                     continue
+                oferta.update(condiciones(oferta, hoy, CONFIG))
                 oferta["anos_pedidos"] = sorted({int(n) for n in ANOS.findall(oferta["texto"]) if int(n) <= 15})
                 oferta["emails"] = sorted({e.lower() for e in EMAIL.findall(oferta["texto"]) if not e.lower().endswith(".png")})
                 oferta["extracto"] = oferta.pop("texto")[:1800]

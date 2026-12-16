@@ -30,6 +30,7 @@ from urllib.parse import urlsplit
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from buscar import grupo_pendiente
+from condiciones import CAMPOS, etiquetas
 import monitoreo
 import ofertas  # noqa: E402
 from config import CONFIG, agregar_filtros, argumentos_de_filtro, cargar_env  # noqa: E402
@@ -152,6 +153,7 @@ def main():
         datos = {
             "fuente": c.get("fuente", ""), "empresa": c.get("empresa", ""), "puesto": c.get("puesto", ""),
             "ubicacion": c.get("ubicacion", ""), "modalidad": c.get("modalidad", "Sin confirmar"), "url": c.get("url", ""),
+            **{k: c.get(k, "") for k in CAMPOS},
             "grupo": c.get("grupo", ""),
             "mercado": c.get("mercado", ""), "prioridad": str(c.get("prioridad", "")),
             "ajuste": ajuste, "verificacion": "sin_verificar", "fecha_publicacion": c.get("fecha", ""),
@@ -225,7 +227,7 @@ def main():
     reporte += [f"{detalle(f)} → {f['contacto']}" for f in aplicadas_hoy] or ["- ninguna"]
     for clave, titulo in (("internacional", "Remoto internacional desde Argentina"),
                           ("argentina", "Argentina · remoto, híbrido y presencial"),
-                          ("revisar", "Remoto · confirmar si acepta Argentina"),
+                          ("revisar", "Por confirmar · alcance o ubicación"),
                           ("general", "Otras pendientes")):
         if not grupos[clave]:
             continue
@@ -233,6 +235,8 @@ def main():
         for fila in grupos[clave]:
             contacto = f" | {fila['contacto']} | {fila.get('proximo_paso', '')}" if fila.get("contacto") else ""
             reporte.append(f"{detalle(fila)} | {fila['url']}{contacto}")
+            if etiquetas(fila):
+                reporte.append(f"  - {etiquetas(fila)}")
     if not args.sin_buscar:
         reporte.extend(monitoreo.resumen(RAIZ))
     POSTULACIONES.mkdir(exist_ok=True)

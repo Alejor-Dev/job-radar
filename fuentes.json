@@ -46,7 +46,8 @@
     "samsara",
     "toast",
     "databricks",
-    "coreweave"
+    "coreweave",
+    "sezzle"
   ],
   "lever": [
     "bluelightconsulting",
@@ -162,5 +163,14 @@
   ],
   "jobicy": [
     "global"
+  ],
+  "empleosit": [
+    "rss"
+  ],
+  "desdeaca": [
+    "programador-remoto-argentina"
+  ],
+  "hiringroom": [
+    "zeoconsulting"
   ]
 }

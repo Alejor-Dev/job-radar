@@ -30,6 +30,7 @@ CAMPOS = [
     "fecha", "fuente", "empresa", "puesto", "ubicacion", "modalidad", "url",
     "estado", "contacto", "notas", "requisitos", "ajuste", "verificacion",
     "fecha_publicacion", "proximo_paso", "motivo_descarte", "postulada_el",
+    "contratacion", "moneda", "ingles", "horario_ar", "distancia_km", "motivo",
     "ultima_actualizacion", "mercado", "prioridad", "grupo",
 ]
 ESTADOS = {"nueva", "aplicada", "respondida", "entrevista", "oferta", "rechazada", "descartada"}
@@ -63,7 +64,8 @@ def id_aviso(url):
 
 def orden_cola(fila):
     niveles = {"alto": 0, "medio": 1, "bajo": 2}
-    return fila.get("prioridad") or "1", niveles.get(fila.get("ajuste"), 3)
+    return (str(fila.get("prioridad", "1")) or "1", niveles.get(fila.get("ajuste"), 3),
+            not bool(fila.get("moneda")), fila.get("contratacion") != "Contractor / freelance")
 
 
 def normalizar_texto(texto):
