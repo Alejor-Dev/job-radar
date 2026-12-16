@@ -20,6 +20,7 @@ import html
 from functools import lru_cache
 import json
 import logging
+import ranking
 import pathlib
 import re
 import sys
@@ -33,7 +34,7 @@ from portales_ar import lectores_argentinos
 from mercados import clasificar, compilar_mercados
 from portales import lectores_internacionales
 from monitoreo import Monitor
-from ofertas import CSV_DEFECTO, clave_oferta, normalizar_url, leer  # noqa: E402
+from ofertas import orden_cola, CSV_DEFECTO, clave_oferta, normalizar_url, leer  # noqa: E402
 from config import CONFIG, agregar_filtros, filtros  # noqa: E402
 
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
@@ -404,13 +405,14 @@ def main():
                 oferta.update(condiciones(oferta, hoy, CONFIG))
                 oferta["anos_pedidos"] = sorted({int(n) for n in ANOS.findall(oferta["texto"]) if int(n) <= 15})
                 oferta["emails"] = sorted({e.lower() for e in EMAIL.findall(oferta["texto"]) if not e.lower().endswith(".png")})
+                ranking.puntuar(oferta, CONFIG, hoy)
                 oferta["extracto"] = oferta.pop("texto")[:1800]
                 candidatas.append(oferta)
                 monitor.nueva(tipo, fuente, oferta)
             if detalle:
                 print(f"{tipo:<17} {str(fuente)[:30]:<30} {vistas - antes_vistas:>5} ofertas | pasan {len(candidatas) - antes_cand}", flush=True)
     monitor.guardar()
-    candidatas.sort(key=lambda c: c.get("prioridad", 0))
+    candidatas.sort(key=orden_cola)
     salida = RAIZ / "candidatos.json"
     salida.write_text(json.dumps(candidatas, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"Revisadas: {vistas} | URLs únicas: {len(monitor.urls)} | candidatas: {len(candidatas)} | filtradas: {rechazos}")

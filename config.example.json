@@ -65,6 +65,36 @@
     "rocketship_lugares": ["argentina", "latin-america"]
   },
 
+  "ranking": {
+    "experiencia": null,
+    "ingles": null,
+    "minimos_mensuales": {"USD": null, "EUR": null, "ARS": null},
+    "catalogo": [
+      ["Python", "\\bPython\\b"],
+      ["Django", "\\bDjango\\b"],
+      ["FastAPI", "\\bFastAPI\\b"],
+      ["AWS", "\\bAWS\\b"],
+      ["Azure", "\\bAzure\\b"],
+      ["GCP", "\\bGCP\\b"],
+      ["Terraform", "\\bTerraform\\b"],
+      ["Redis", "\\bRedis\\b"],
+      ["Vue", "\\bVue\\b"],
+      ["Ruby", "\\bRuby\\b"],
+      ["Rust", "\\bRust\\b"],
+      ["MongoDB", "\\bMongoDB\\b"],
+      ["GraphQL", "\\bGraphQL\\b"],
+      ["JavaScript", "\\bJavaScript\\b"],
+      ["SQL", "\\bSQL\\b"],
+      ["Kotlin", "\\bKotlin\\b"],
+      ["Swift", "\\bSwift\\b"],
+      ["Tailwind", "\\bTailwind\\b"],
+      ["Express", "\\bExpress\\b"],
+      ["Go", "\\bgolang\\b"],
+      ["Three.js", "\\bthree\\.?js\\b"],
+      ["React Native", "\\breact native\\b"]
+    ]
+  },
+
   "ajuste": {
     "stack": "react|next\\.?js|node\\.?js|typescript|javascript|nestjs|express|postgres|sql|docker|aws|tailwind",
     "alto_desde": 4,

@@ -69,6 +69,16 @@ def ingles(t):
     return "Mencionado" if re.search(rf"\b{idioma}\b", t) else ""
 
 
+def importe_no_aplicable(texto, inicio):
+    """Omitir beneficios y bandas explícitamente acotadas a otro mercado."""
+    contexto = normalizar_texto(texto[max(0, inicio-100):inicio+48])
+    if re.search(r"\b(?:us|u s|united states|canada|uk|eu) (?:based )?(?:candidates|residents|employees|only)\b"
+                 r"|\b(?:based in|located in|range for) (?:the )?(?:us|u s|united states|uk|canada)\b", contexto):
+        return True
+    return bool(re.search(r"(?:budget|allowance|reimbursement|stipend|bonus|presupuesto|bono|reintegro)"
+                          r"[^.!?;]{0,36}$", texto[max(0, inicio-55):inicio], re.I))
+
+
 def condiciones(o, hoy, config):
     texto = f"{o.get('puesto', '')} {o.get('texto') or o.get('notas') or ''}"
     t = normalizar_texto(texto)
@@ -82,6 +92,8 @@ def condiciones(o, hoy, config):
     monedas = []
     for codigo, patron in [("USD", r"\bUSD\b|\bUS\$|U\$S|d[oó]lares estadounidenses"), ("EUR", r"\bEUR\b|€|\beuros?\b")]:
         for m in re.finditer(patron, texto, re.I):
+            if importe_no_aplicable(texto, m.start()):
+                continue
             contexto = texto[max(0, m.start()-75):m.end()+40]
             if re.search(r"salary|compensation|salario|sueldo|pago|remuneraci[oó]n|paid in|per (?:month|year|hour)|mensual|anual|/\s*(?:mo|mes|month|hour|year|h)\b", contexto, re.I):
                 monedas.append(codigo)

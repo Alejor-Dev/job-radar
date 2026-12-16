@@ -32,6 +32,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from buscar import grupo_pendiente
 from condiciones import CAMPOS, etiquetas
 import monitoreo
+import ranking
 import ofertas  # noqa: E402
 from config import CONFIG, agregar_filtros, argumentos_de_filtro, cargar_env  # noqa: E402
 
@@ -153,7 +154,7 @@ def main():
         datos = {
             "fuente": c.get("fuente", ""), "empresa": c.get("empresa", ""), "puesto": c.get("puesto", ""),
             "ubicacion": c.get("ubicacion", ""), "modalidad": c.get("modalidad", "Sin confirmar"), "url": c.get("url", ""),
-            **{k: c.get(k, "") for k in CAMPOS},
+            **{k: c.get(k, "") for k in (*CAMPOS, *ranking.CAMPOS)},
             "grupo": c.get("grupo", ""),
             "mercado": c.get("mercado", ""), "prioridad": str(c.get("prioridad", "")),
             "ajuste": ajuste, "verificacion": "sin_verificar", "fecha_publicacion": c.get("fecha", ""),
@@ -205,15 +206,19 @@ def main():
             if fila:
                 fila.update(estado="aplicada", contacto=destinos[0], postulada_el=hoy,
                             proximo_paso="Seguimiento a los 5-7 días hábiles", ultima_actualizacion=hoy)
-    ofertas.escribir(ofertas.CSV_DEFECTO, filas)
 
     grupos = {"internacional": [], "argentina": [], "revisar": [], "general": []}
-    for fila in sorted(filas, key=ofertas.orden_cola):
+    for fila in filas:
         if fila["estado"] == "nueva":
             categoria = grupo_pendiente(fila)
             if categoria in grupos:
+                fila["grupo"] = categoria
+                ranking.puntuar(fila, CONFIG, dt.date.fromisoformat(hoy))
                 grupos[categoria].append(fila)
-    cola = grupos["internacional"] + grupos["argentina"] + grupos["general"]
+    for grupo in grupos.values():
+        grupo.sort(key=ofertas.orden_cola)
+    ofertas.escribir(ofertas.CSV_DEFECTO, filas)
+    cola = sorted(grupos["internacional"] + grupos["argentina"] + grupos["general"], key=ofertas.orden_cola)
     con_mail = [f for f in cola if "@" in f.get("contacto", "")]
     sin_mail = [f for f in cola if "@" not in f.get("contacto", "")]
     aplicadas_hoy = [f for f in filas if f["estado"] == "aplicada" and f.get("postulada_el") == hoy]
@@ -223,6 +228,7 @@ def main():
                f"Cola pendiente: {len(cola)} ofertas (alto={sum(f['ajuste'] == 'alto' for f in cola)}).", ""]
     if CONFIG.get("mercados"):
         reporte += ["Verificá residencia, autorización laboral y modalidad antes de aplicar.", ""]
+    reporte.extend(ranking.top(cola))
     reporte.append(f"## Enviadas hoy ({len(aplicadas_hoy)})")
     reporte += [f"{detalle(f)} → {f['contacto']}" for f in aplicadas_hoy] or ["- ninguna"]
     for clave, titulo in (("internacional", "Remoto internacional desde Argentina"),
@@ -235,6 +241,10 @@ def main():
         for fila in grupos[clave]:
             contacto = f" | {fila['contacto']} | {fila.get('proximo_paso', '')}" if fila.get("contacto") else ""
             reporte.append(f"{detalle(fila)} | {fila['url']}{contacto}")
+            if clave != "revisar":
+                reporte.append(f"  - {fila['puntaje']}/100 · {fila['desglose']}")
+                if ranking.resumen(fila):
+                    reporte.append(f"  - {ranking.resumen(fila)}")
             if etiquetas(fila):
                 reporte.append(f"  - {etiquetas(fila)}")
     if not args.sin_buscar:

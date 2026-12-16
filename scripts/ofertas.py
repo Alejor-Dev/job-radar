@@ -18,6 +18,7 @@ import argparse
 import collections
 import csv
 import hashlib
+import ranking
 import datetime as dt
 import json
 import pathlib
@@ -31,6 +32,7 @@ CAMPOS = [
     "estado", "contacto", "notas", "requisitos", "ajuste", "verificacion",
     "fecha_publicacion", "proximo_paso", "motivo_descarte", "postulada_el",
     "contratacion", "moneda", "ingles", "horario_ar", "distancia_km", "motivo",
+    *ranking.CAMPOS,
     "ultima_actualizacion", "mercado", "prioridad", "grupo",
 ]
 ESTADOS = {"nueva", "aplicada", "respondida", "entrevista", "oferta", "rechazada", "descartada"}
@@ -64,8 +66,9 @@ def id_aviso(url):
 
 def orden_cola(fila):
     niveles = {"alto": 0, "medio": 1, "bajo": 2}
-    return (str(fila.get("prioridad", "1")) or "1", niveles.get(fila.get("ajuste"), 3),
-            not bool(fila.get("moneda")), fila.get("contratacion") != "Contractor / freelance")
+    return (-float(fila.get("puntaje") or 0), -int(fila.get("cobertura") or 0),
+            str(fila.get("prioridad", "1")) or "1", niveles.get(fila.get("ajuste"), 3),
+            not bool(fila.get("moneda")), fila.get("contratacion") != "Contractor / freelance", fila.get("url", ""))
 
 
 def normalizar_texto(texto):

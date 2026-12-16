@@ -20,6 +20,7 @@ import sys
 import unicodedata
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import ranking
 import ofertas  # noqa: E402
 from buscar import grupo_pendiente, json_de, limpiar, obtener  # noqa: E402
 from config import CONFIG  # noqa: E402
@@ -231,6 +232,9 @@ def main():
         pendientes = [f for f in filas if f["estado"] == "nueva" and f["url"]
                       and grupo_pendiente(f) not in {"excluida", "revisar"}
                       and (args.rehacer or not f.get("proximo_paso", "").startswith("Postulación"))]
+        for f in pendientes:
+            f["grupo"] = grupo_pendiente(f)
+            ranking.puntuar(f, CONFIG, dt.date.today())
         pendientes.sort(key=ofertas.orden_cola)
         objetivo = pendientes[:args.cola]
     else:
@@ -246,7 +250,9 @@ def main():
         puesto = fila["puesto"] or "el puesto"
         guardado = texto_guardado(url) or fila.get("notas", "")
         bloqueada = any(dominio in url for dominio in BLOQUEAN)
-        if args.sin_bajar or bloqueada:
+        if args.sin_bajar:
+            texto = guardado
+        elif bloqueada:
             print(f"  {empresa}: la página no se deja leer, busco el aviso por otro lado")
             texto = texto_himalayas(url, puesto) if "himalayas.app" in url else guardado
             texto = texto or guardado

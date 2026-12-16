@@ -1,4 +1,4 @@
-# Job Radar International 2.2 · en desarrollo
+# Job Radar International 2.3 · en desarrollo
 
 El perfil de Argentina busca trabajar sin mudarse. Para activarlo, usá `"pais": "Argentina"` y el bloque
 `mercados` de `config.example.json`. Sin ese bloque se mantiene el filtro clásico.
@@ -20,6 +20,44 @@ El perfil de Argentina busca trabajar sin mudarse. Para activarlo, usá `"pais":
 - Mantené los datos personales en archivos locales. El flujo original de búsqueda diaria en Actions sube
   el CSV y las postulaciones al repositorio. No lo actives con datos privados en un fork público.
 - Pruebas sin red: `python -m unittest discover -s tests`.
+
+## Ranking y Top 10 de la versión 2.3
+
+Ejecutá `python scripts/diario.py` y abrí `postulaciones/diario-FECHA.md`.
+El Top 10 usa la cola pendiente completa, con una entrada por empresa y título.
+Las demás variantes permanecen en sus secciones. Los avisos por confirmar no compiten.
+El agente y el reporte usan el mismo orden, aunque el agente puede incluir variantes y
+omite postulaciones ya preparadas salvo que uses `--rehacer`.
+
+Cada criterio sin datos aporta la mitad de su peso. La cobertura suma los pesos de los
+criterios evaluados. Por ejemplo, 74/100 con cobertura del 50% significa que la mitad
+del peso dependió de datos disponibles y la otra mitad aportó 25 puntos neutrales.
+El puntaje no predice la probabilidad de contratación.
+
+| Criterio | Máximo | Regla |
+|---|---:|---|
+| Tecnología | 30 | 21 por la proporción de coincidencias y 3 por tecnología coincidente hasta tres |
+| Experiencia | 20 | Se descuentan 5 por año faltante hasta llegar a cero |
+| Ubicación | 15 | Remoto internacional 15, remoto local 12, híbrido o presencial local 10 |
+| Salario | 15 | Con mínimo comparable se asignan 15 si lo alcanza el extremo inferior, 10 si solo lo alcanza el superior y 0 si queda por debajo |
+| Inglés | 10 | 10 si alcanza el nivel explícito o si no se requiere inglés, 0 si el nivel es insuficiente |
+| Horario | 5 | Proporcional a las horas compartidas hasta ocho |
+| Antigüedad | 5 | Hasta 3 días suma 5, hasta 7 suma 4, hasta 30 suma 2 y luego 0 |
+
+En el archivo local `config.json`, completá `ranking.experiencia` en años, `ranking.ingles`
+con A1–C2 y `ranking.minimos_mensuales` por moneda. Dejá en `null` lo que no se conozca.
+El perfil de ejemplo no supone valores personales. El catálogo amplía las tecnologías
+reconocibles. Solo las de `agente.stack` cuentan como propias. Las brechas son menciones
+para revisar y pueden corresponder a requisitos opcionales.
+
+Se comparan importes de la misma moneda. Para una banda anual se multiplica el piso mensual
+por 12. Sin piso comparable, USD y EUR suman 10 y ARS suma 5 por preferencia de moneda.
+No se extrapolan tarifas por hora ni se usa el símbolo $ aislado para deducir una divisa.
+Las cifras, niveles y años son estimaciones extraídas del anuncio. Verificá el original.
+
+Con `python scripts/diario.py --sin-buscar` se recalculan los pendientes a partir de los datos
+guardados sin consultar las bolsas. Las filas antiguas pueden tener solo un extracto.
+Un cambio de catálogo no recupera menciones ausentes de los datos guardados.
 
 ## Trabajo desde Argentina en 2.2
 
