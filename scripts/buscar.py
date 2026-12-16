@@ -27,7 +27,9 @@ from urllib.parse import quote
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from mercados import clasificar, compilar_mercados
-from ofertas import CSV_DEFECTO, buscar_duplicado, leer  # noqa: E402
+from portales import lectores_internacionales
+from monitoreo import Monitor
+from ofertas import CSV_DEFECTO, clave_oferta, normalizar_url, leer  # noqa: E402
 from config import CONFIG, agregar_filtros, filtros  # noqa: E402
 
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
@@ -318,18 +320,28 @@ def main():
         "getonbrd": desde_getonbrd, "himalayas": desde_himalayas,
         "remotive": desde_remotive, "remoteok": desde_remoteok,
     }
+    lectores.update(lectores_internacionales(json_de, limpiar, RAIZ))
+    monitor = Monitor(RAIZ)
     registradas = leer(CSV_DEFECTO)
+    urls = {normalizar_url(o["url"]) for o in registradas if o.get("url")}
+    claves = {clave_oferta(o) for o in registradas} - {None}
     hoy = dt.date.today()
     fallos, candidatas, rechazos, vistas = [], [], {}, 0
     detalle = args.detalle
     for tipo, lector in lectores.items():
         for fuente in fuentes.get(tipo, []):
             antes_vistas, antes_cand = vistas, len(candidatas)
-            for oferta in lector(fuente, fallos):
+            for oferta in monitor.consultar(tipo, fuente, lector, fallos):
                 vistas += 1
                 motivo = motivo_de_rechazo(oferta, hoy, f)
-                if motivo is None and buscar_duplicado(registradas + candidatas, oferta["url"], oferta["empresa"], oferta["puesto"], oferta["ubicacion"])[0]:
-                    motivo = "ya registrada"
+                if motivo is None:
+                    url, clave = normalizar_url(oferta["url"]), clave_oferta(oferta)
+                    if url in urls or clave in claves:
+                        motivo = "ya registrada"
+                    else:
+                        urls.add(url)
+                        if clave:
+                            claves.add(clave)
                 if motivo:
                     rechazos[motivo] = rechazos.get(motivo, 0) + 1
                     continue
@@ -337,14 +349,18 @@ def main():
                 oferta["emails"] = sorted({e.lower() for e in EMAIL.findall(oferta["texto"]) if not e.lower().endswith(".png")})
                 oferta["extracto"] = oferta.pop("texto")[:1800]
                 candidatas.append(oferta)
+                monitor.nueva(tipo, fuente, oferta)
             if detalle:
                 print(f"{tipo:<17} {str(fuente)[:30]:<30} {vistas - antes_vistas:>5} ofertas | pasan {len(candidatas) - antes_cand}", flush=True)
+    monitor.guardar()
     candidatas.sort(key=lambda c: c.get("prioridad", 0))
     salida = RAIZ / "candidatos.json"
     salida.write_text(json.dumps(candidatas, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"Revisadas: {vistas} | candidatas: {len(candidatas)} | filtradas: {rechazos}")
+    print(f"Revisadas: {vistas} | URLs únicas: {len(monitor.urls)} | candidatas: {len(candidatas)} | filtradas: {rechazos}")
     if fallos:
-        print(f"Fuentes sin datos ({len(fallos)}): " + ", ".join(fallos))
+        print(f"Incidencias de fuentes ({len(fallos)}): " + ", ".join(fallos))
+    if not vistas and fallos:
+        return 1
     for c in candidatas:
         print(f"- {c['empresa']} | {c['puesto']} | {c['ubicacion'][:60]} | {c['fecha']} | años={c['anos_pedidos']} | {c['url']}")
     return 0

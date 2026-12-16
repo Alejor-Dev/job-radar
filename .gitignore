@@ -8,3 +8,5 @@ cv/*.pdf
 .tmp-capturas/
 ofertas.csv
 postulaciones/
+/.jobicy.json
+/estado-fuentes.json

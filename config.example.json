@@ -15,11 +15,11 @@
 
   "pais": "Argentina",
   "mercados": {
-    "Estados Unidos": ["United States", "USA", "US", "New York", "San Francisco"],
+    "Estados Unidos": ["United States", "USA", "US", "New York", "San Francisco", "Seattle", "Boston", "San Jose, CA", "Chicago", "Los Angeles", "Austin, TX", "Washington, DC"],
     "Canadá": ["Canada", "Toronto", "Vancouver", "Montreal"],
     "España": ["Spain", "Madrid", "Barcelona"],
     "Portugal": ["Lisbon", "Lisboa", "Porto"],
-    "Alemania": ["Germany", "Deutschland", "Berlin", "Munich"],
+    "Alemania": ["Germany", "Deutschland", "Berlin", "Munich", "Düsseldorf", "Hamburg", "Frankfurt", "München", "Cologne", "Stuttgart"],
     "Países Bajos": ["Netherlands", "Amsterdam", "Nederland"],
     "Irlanda": ["Ireland", "Dublin"],
     "Reino Unido": ["UK", "United Kingdom", "London", "Londres"],

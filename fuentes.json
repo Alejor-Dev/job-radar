@@ -22,7 +22,31 @@
     "clara",
     "vtex",
     "turing",
-    "payoneer"
+    "payoneer",
+    "trivago",
+    "hellofresh",
+    "flix",
+    "adyen",
+    "mongodb",
+    "stripe",
+    "canonical",
+    "elastic",
+    "grafanalabs",
+    "brex",
+    "reddit",
+    "pinterest",
+    "airbnb",
+    "lyft",
+    "coinbase",
+    "robinhood",
+    "affirm",
+    "okta",
+    "discord",
+    "duolingo",
+    "samsara",
+    "toast",
+    "databricks",
+    "coreweave"
   ],
   "lever": [
     "bluelightconsulting",
@@ -36,12 +60,12 @@
     "despegar",
     "oowlish",
     "bluecoding",
-    "yuno"
+    "yuno",
+    "applydigital"
   ],
   "ashby": [
     "ekumenlabs",
     "truelogic",
-    "puzzle-consulting-services",
     "n8n",
     "linear",
     "supabase",
@@ -63,7 +87,14 @@
     "posthog",
     "buffer",
     "close",
-    "clickup"
+    "clickup",
+    "latamcent",
+    "openai",
+    "sentry",
+    "vanta",
+    "ashby",
+    "railway",
+    "mercor"
   ],
   "workable": [
     "avam",
@@ -117,5 +148,19 @@
     "node",
     "typescript",
     "full stack"
+  ],
+  "smartrecruiters": [
+    "DeliveryHero",
+    "Wise",
+    "BoschGroup"
+  ],
+  "recruitee": [
+    "bunq"
+  ],
+  "arbeitnow": [
+    5
+  ],
+  "jobicy": [
+    "global"
   ]
 }

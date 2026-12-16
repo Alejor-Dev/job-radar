@@ -1,4 +1,4 @@
-# Job Radar International 2.0 · en desarrollo
+# Job Radar International 2.1 · en desarrollo
 
 La configuración de ejemplo busca en 29 mercados extranjeros y Argentina con las fuentes existentes.
 Si ya tenés un `config.json`, copiá el bloque `mercados` de `config.example.json` para activar el modo internacional.
@@ -18,6 +18,39 @@ Sin ese bloque se usa el filtro clásico. La búsqueda regional y global se cont
 - Mantené los datos personales en archivos locales. El flujo original de búsqueda diaria en Actions sube
   el CSV y las postulaciones al repositorio. No lo actives con datos privados en un fork público.
 - Pruebas sin red: `python -m unittest discover -s tests`.
+
+## Cobertura y seguimiento en 2.1
+
+La configuración incluye 13 integraciones y 138 entradas entre empresas, búsquedas y portales.
+Se incorporaron 36 tableros, entre ellos LatamCent, Apply Digital, trivago, HelloFresh, MongoDB y OpenAI.
+Una empresa puede ofrecer relocalización para algunos puestos y exigir residencia local en otros.
+
+| Integración nueva | Entrada en fuentes.json | Alcance por ejecución |
+|---|---|---|
+| [Arbeitnow](https://www.arbeitnow.com/) | `"arbeitnow": [5]` | Hasta cinco páginas configuradas, con un máximo de diez |
+| [Jobicy](https://jobicy.com/jobs-rss-feed) | `"jobicy": ["global"]` | Primera página, enlace original y caché local de una hora |
+| [Recruitee](https://docs.recruitee.com/reference/offers) | `"recruitee": ["bunq"]` | Ofertas públicas con sus ubicaciones |
+| [SmartRecruiters](https://developers.smartrecruiters.com/reference/v1listpostings) | `"smartrecruiters": ["DeliveryHero", "Wise", "BoschGroup"]` | Hasta 500 resúmenes por empresa |
+
+En SmartRecruiters el listado trae título y ubicación. El ajuste queda sin evaluar y las búsquedas por palabras solo ven el título. Abrí la oferta para revisar los requisitos. Para Jobicy, programá como máximo una sincronización por hora fuera del minuto 00 y conservá la atribución y el enlace original.
+
+### Cómo leer el reporte
+
+Después de ejecutar `python scripts/diario.py`, abrí `postulaciones/diario-FECHA.md`.
+El informe separa avisos revisados, URLs únicas normalizadas antes de filtrar y vacantes nuevas por portal.
+La primera fuente que aporta una candidata aceptada recibe el crédito. Una vacante con varios países aparece en cada destino.
+Una URL distinta puede apuntar a la misma vacante. El registro además verifica empresa, título y ubicación.
+
+El archivo local `estado-fuentes.json` conserva los resultados de la última corrida y los contadores consecutivos.
+Una fuente vacía respondió sin avisos. Una parcial entregó algunos antes de fallar. Un error sin resultados queda separado.
+La siguiente corrida con avisos y sin errores marca la recuperación. Las rachas requieren conservar el archivo entre ejecuciones.
+No se activan alertas externas. Si fallan todas las consultas, el proceso devuelve un error.
+
+### Prueba de cobertura del 16 de diciembre de 2026
+
+Se descargaron respuestas públicas y se reprodujeron localmente con la configuración de ejemplo y el CSV inicialmente vacío.
+Se procesaron 17.758 avisos, 17.074 URLs únicas y 947 candidatas para revisión.
+Al repetir con las mismas respuestas hubo cero altas nuevas. Los totales dependen de la fecha, las fuentes y los filtros.
 
 ## Documentación del proyecto original (modo clásico)
 

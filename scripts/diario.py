@@ -29,6 +29,7 @@ from email.message import EmailMessage
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import monitoreo
 import ofertas  # noqa: E402
 from config import CONFIG, agregar_filtros, argumentos_de_filtro, cargar_env  # noqa: E402
 
@@ -43,7 +44,8 @@ EN = re.compile(r"\b(the|and|you|we|with|experience|requirements|looking|apply|t
 MAIL_NO = re.compile(r"^(no-?reply|donotreply|do-not-reply|privacy|legal|abuse|postmaster|webmaster|unsubscribe|news)@", re.I)
 # Los agregadores publican su propio mail de soporte en el aviso: mandarles el CV no sirve.
 AGREGADORES = ("remoterocketship.com", "remoteok.com", "himalayas.app", "remotive.com", "getonbrd.com",
-               "greenhouse.io", "lever.co", "ashbyhq.com", "workable.com", "manatal.com", "careers-page.com")
+               "greenhouse.io", "lever.co", "ashbyhq.com", "workable.com", "manatal.com", "careers-page.com",
+               "jobicy.com", "arbeitnow.com", "smartrecruiters.com", "recruitee.com")
 
 
 def ajuste_de(extracto, puesto=""):
@@ -109,7 +111,7 @@ def buscar(detalle=False, extra=()):
     else:
         salida = subprocess.run(comando, capture_output=True, text=True, encoding="utf-8")
         for linea in salida.stdout.splitlines():
-            if linea.startswith("Revisadas"):
+            if linea.startswith(("Revisadas", "Incidencias")):
                 print(linea)
         if salida.returncode != 0:
             print(salida.stderr[-1500:])
@@ -145,7 +147,7 @@ def main():
     filas = ofertas.leer(ofertas.CSV_DEFECTO)
     nuevas = []
     for c in candidatos:
-        ajuste = ajuste_de(c.get("extracto", ""), c.get("puesto", ""))
+        ajuste = "" if c.get("solo_resumen") else ajuste_de(c.get("extracto", ""), c.get("puesto", ""))
         datos = {
             "fuente": c.get("fuente", ""), "empresa": c.get("empresa", ""), "puesto": c.get("puesto", ""),
             "ubicacion": c.get("ubicacion", ""), "modalidad": c.get("modalidad", "Sin confirmar"), "url": c.get("url", ""),
@@ -203,7 +205,7 @@ def main():
     con_mail = [f for f in cola if "@" in f.get("contacto", "")]
     sin_mail = [f for f in cola if "@" not in f.get("contacto", "")]
     aplicadas_hoy = [f for f in filas if f["estado"] == "aplicada" and f.get("postulada_el") == hoy]
-    detalle = lambda f: f"- {f['empresa']} | {f['puesto']} ({f['ajuste'] or '-'}) | {f['ubicacion'][:60]} | {f.get('modalidad', '')} | {f.get('mercado', '')}"
+    detalle = lambda f: f"- {f.get('fuente', '')} | {f['empresa']} | {f['puesto']} ({f['ajuste'] or 'sin evaluar'}) | {f['ubicacion'][:60]} | {f.get('modalidad', '')} | {f.get('mercado', '')}"
 
     reporte = [f"# Diario {hoy}", "",
                f"Cola pendiente: {len(cola)} ofertas (alto={sum(f['ajuste'] == 'alto' for f in cola)}).", ""]
@@ -212,9 +214,11 @@ def main():
     reporte.append(f"## Enviadas hoy ({len(aplicadas_hoy)})")
     reporte += [f"{detalle(f)} → {f['contacto']}" for f in aplicadas_hoy] or ["- ninguna"]
     reporte += ["", f"## Con email, revisar y enviar ({len(con_mail)})"]
-    reporte += [f"{detalle(f)} → {f['contacto']} | {f.get('proximo_paso', '')}" for f in con_mail] or ["- ninguna"]
+    reporte += [f"{detalle(f)} → {f['contacto']} | {f['url']} | {f.get('proximo_paso', '')}" for f in con_mail] or ["- ninguna"]
     reporte += ["", f"## Sin email, aplicar en el link ({len(sin_mail)})"]
     reporte += [f"{detalle(f)} | {f['url']}" for f in sin_mail] or ["- ninguna"]
+    if not args.sin_buscar:
+        reporte.extend(monitoreo.resumen(RAIZ))
     POSTULACIONES.mkdir(exist_ok=True)
     salida = POSTULACIONES / f"diario-{hoy}.md"
     salida.write_text("\n".join(reporte) + "\n", encoding="utf-8")
