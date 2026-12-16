@@ -8,7 +8,7 @@ Uso (desde cualquier carpeta):
   python scripts/diario.py --test
 
 Sin --enviar solo deja borradores .eml en postulaciones/<fecha>/ y un reporte.
-Con --enviar manda por Gmail los mails de ofertas con ajuste alto o medio, hasta --max,
+Solo en modo clásico, con --enviar manda por Gmail los mails de ofertas con ajuste alto o medio, hasta --max,
 y marca la oferta como aplicada. Necesita EMAIL_USER y EMAIL_APP_PASSWORD en .env.
 
 Reglas: registra ANTES de enviar, respeta duplicados, no toca LinkedIn/Indeed/Computrabajo,
@@ -91,7 +91,7 @@ def construir_mail(destino, oferta):
 def guardar_borrador(carpeta, oferta, destino):
     mail = construir_mail(destino, oferta)
     nombre = re.sub(r"[^A-Za-z0-9]+", "_", f"{oferta['empresa']}_{oferta['puesto']}")[:60].strip("_")
-    ruta = carpeta / f"{nombre or 'postulacion'}.eml"
+    ruta = carpeta / f"{nombre or 'postulacion'}-{ofertas.id_aviso(oferta.get('url', ''))}.eml"
     ruta.write_bytes(bytes(mail))
     return ruta, mail
 
@@ -148,7 +148,8 @@ def main():
         ajuste = ajuste_de(c.get("extracto", ""), c.get("puesto", ""))
         datos = {
             "fuente": c.get("fuente", ""), "empresa": c.get("empresa", ""), "puesto": c.get("puesto", ""),
-            "ubicacion": c.get("ubicacion", ""), "modalidad": "Remoto", "url": c.get("url", ""),
+            "ubicacion": c.get("ubicacion", ""), "modalidad": c.get("modalidad", "Sin confirmar"), "url": c.get("url", ""),
+            "mercado": c.get("mercado", ""), "prioridad": str(c.get("prioridad", "")),
             "ajuste": ajuste, "verificacion": "sin_verificar", "fecha_publicacion": c.get("fecha", ""),
             "notas": c.get("extracto", "")[:1500],
             "proximo_paso": "Revisar y postular" if mails_utiles(c.get("emails") or [], c.get("url", "")) else "Aplicar en el link",
@@ -169,7 +170,10 @@ def main():
 
     usuario, clave = os.environ.get("EMAIL_USER", ""), os.environ.get("EMAIL_APP_PASSWORD", "")
     puede_enviar = bool(args.enviar and usuario and clave)
-    if args.enviar and not puede_enviar:
+    if args.enviar and CONFIG.get("mercados"):
+        puede_enviar = False
+        print("Modo internacional: solo borradores. Revisá residencia y permiso de trabajo.")
+    elif args.enviar and not puede_enviar:
         print("Falta EMAIL_USER o EMAIL_APP_PASSWORD en .env: quedan como borradores.")
 
     enviadas, borradores = [], []
@@ -183,7 +187,7 @@ def main():
         fila, _ = ofertas.buscar_duplicado(filas, datos["url"])
         if fila:
             fila.update(contacto=destinos[0], proximo_paso=f"Borrador listo: {ruta.relative_to(RAIZ)}")
-        if puede_enviar and datos["ajuste"] in {"alto", "medio"} and len(enviadas) < args.max:
+        if puede_enviar and not datos["mercado"] and datos["ajuste"] in {"alto", "medio"} and len(enviadas) < args.max:
             try:
                 enviar(mail, usuario, clave)
             except Exception as error:
@@ -195,15 +199,16 @@ def main():
                             proximo_paso="Seguimiento a los 5-7 días hábiles", ultima_actualizacion=hoy)
     ofertas.escribir(ofertas.CSV_DEFECTO, filas)
 
-    orden = {"alto": 0, "medio": 1, "bajo": 2, "": 3}
-    cola = sorted((f for f in filas if f["estado"] == "nueva"), key=lambda f: orden.get(f["ajuste"], 3))
+    cola = sorted((f for f in filas if f["estado"] == "nueva"), key=ofertas.orden_cola)
     con_mail = [f for f in cola if "@" in f.get("contacto", "")]
     sin_mail = [f for f in cola if "@" not in f.get("contacto", "")]
     aplicadas_hoy = [f for f in filas if f["estado"] == "aplicada" and f.get("postulada_el") == hoy]
-    detalle = lambda f: f"- {f['empresa']} | {f['puesto']} ({f['ajuste'] or '-'}) | {f['ubicacion'][:40]}"
+    detalle = lambda f: f"- {f['empresa']} | {f['puesto']} ({f['ajuste'] or '-'}) | {f['ubicacion'][:60]} | {f.get('modalidad', '')} | {f.get('mercado', '')}"
 
     reporte = [f"# Diario {hoy}", "",
                f"Cola pendiente: {len(cola)} ofertas (alto={sum(f['ajuste'] == 'alto' for f in cola)}).", ""]
+    if CONFIG.get("mercados"):
+        reporte += ["Verificá residencia, autorización laboral y modalidad antes de aplicar.", ""]
     reporte.append(f"## Enviadas hoy ({len(aplicadas_hoy)})")
     reporte += [f"{detalle(f)} → {f['contacto']}" for f in aplicadas_hoy] or ["- ninguna"]
     reporte += ["", f"## Con email, revisar y enviar ({len(con_mail)})"]

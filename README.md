@@ -1,4 +1,25 @@
-# job-radar
+# Job Radar International 2.0 · en desarrollo
+
+La configuración de ejemplo busca en 29 mercados extranjeros y Argentina con las fuentes existentes.
+Si ya tenés un `config.json`, copiá el bloque `mercados` de `config.example.json` para activar el modo internacional.
+Cada clave es un país y sus valores son nombres alternativos o ciudades. Eliminá los destinos que no te interesen.
+Sin ese bloque se usa el filtro clásico. La búsqueda regional y global se controla con `lugar_si` y `lugar_global`.
+
+- Ejecutá `python scripts/buscar.py --detalle` para generar `candidatos.json` o
+  `python scripts/diario.py` para registrar y armar el reporte local.
+- Dentro de cada sección se muestran primero las vacantes remotas globales, regionales o con varios países que incluyen tu residencia.
+  Después vienen las internacionales y las de alcance incierto. Las exclusivamente locales quedan al final.
+  Dentro de cada grupo se prioriza el ajuste técnico.
+- El mercado describe el lugar anunciado. **Verificá la elegibilidad**. Un aviso remoto en Canadá puede exigir residencia allí.
+  Los filtros reconocen algunas restricciones explícitas, pero todavía no verifican visas ni relocalización.
+  En modo internacional, incluso con `--enviar`, solo se generan borradores.
+- Himalayas consulta tanto el país de residencia como páginas internacionales. Get on Board conserva los destinos del anuncio.
+  La cobertura depende de las fuentes y de las páginas consultadas.
+- Mantené los datos personales en archivos locales. El flujo original de búsqueda diaria en Actions sube
+  el CSV y las postulaciones al repositorio. No lo actives con datos privados en un fork público.
+- Pruebas sin red: `python -m unittest discover -s tests`.
+
+## Documentación del proyecto original (modo clásico)
 
 [![Tests](https://github.com/Fabrizio9898/job-radar/actions/workflows/test.yml/badge.svg)](https://github.com/Fabrizio9898/job-radar/actions/workflows/test.yml)
 
@@ -77,7 +98,7 @@ favorito sobre esa lista.
 │     y años pedidos (regex de config.json)                          │
 │                                                                    │
 │  3. scripts/ofertas.py ── deduplica contra ofertas.csv             │
-│     (URL normalizada sin utm/gh_src, o empresa + puesto)           │
+│     (URL normalizada sin utm/gh_src, o empresa + puesto + ubicación)           │
 │                                                                    │
 │  4. puntúa el ajuste (alto/medio/bajo) contando tu stack en el aviso│
 │                                                                    │

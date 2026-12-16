@@ -26,6 +26,7 @@ import time
 from urllib.parse import quote
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from mercados import clasificar, compilar_mercados
 from ofertas import CSV_DEFECTO, buscar_duplicado, leer  # noqa: E402
 from config import CONFIG, agregar_filtros, filtros  # noqa: E402
 
@@ -38,6 +39,7 @@ PUESTO_NO = re.compile(F["puesto_no"], re.I)
 LUGAR_SI = re.compile(F["lugar_si"], re.I)
 LUGAR_GLOBAL = re.compile(F["lugar_global"], re.I)
 LUGAR_NO = re.compile(F["lugar_no"], re.I)
+MERCADOS = compilar_mercados(CONFIG.get("mercados", {}))
 PAIS = CONFIG.get("pais", "")
 ROCKETSHIP_LUGARES = "|".join(map(re.escape, F.get("rocketship_lugares", []))) or "x^"
 ANOS = re.compile(r"(\d{1,2})\s*\+?\s*(?:-\s*\d{1,2}\s*)?(?:years|year|yrs|años|anos)\b", re.I)
@@ -156,7 +158,7 @@ def desde_remote_rocketship(ruta, fallos):
             "",
         )
         yield dict(
-            fuente="Remote Rocketship", empresa=partes.group(1), puesto=puesto,
+            fuente="Remote Rocketship", modalidad="Remoto", empresa=partes.group(1), puesto=puesto,
             ubicacion=lugar.group(1).replace("-", " ").title(), url=apply_url or detalle_url,
             fecha="", texto=limpiar(detalle.get_all_text(separator=" ")),
         )
@@ -167,7 +169,7 @@ def fecha_de_epoch(segundos):
 
 
 def desde_getonbrd(consulta, fallos):
-    """Bolsa tech de LATAM. Conserva remoto real o tu país, hasta la seniority configurada."""
+    """Bolsa tech de LATAM. En modo internacional conserva los países originales, hasta la seniority configurada."""
     expandir = quote('["company"]')
     for pagina in (1, 2):
         url = f"https://www.getonbrd.com/api/v0/search/jobs?query={quote(consulta)}&per_page=50&page={pagina}&expand={expandir}"
@@ -176,26 +178,34 @@ def desde_getonbrd(consulta, fallos):
             a = j.get("attributes", {})
             paises = a.get("countries") or []
             remoto = a.get("remote_modality") == "fully_remote"
-            if not (PAIS in paises or remoto) or ((a.get("seniority") or {}).get("data") or {}).get("id", 0) > F["getonbrd_seniority_max"]:
+            if (not MERCADOS and not (PAIS in paises or remoto)) or ((a.get("seniority") or {}).get("data") or {}).get("id", 0) > F["getonbrd_seniority_max"]:
                 continue
             compania = ((a.get("company") or {}).get("data") or {}).get("attributes") or {}
             yield dict(
                 fuente="Get on Board", empresa=compania.get("name") or "", puesto=a.get("title", ""),
-                ubicacion=PAIS if PAIS in paises else "Latin America",
+                ubicacion=", ".join(paises) if MERCADOS or PAIS in paises else "Latin America",
+                modalidad="Remoto" if remoto else "Sin confirmar",
                 url=(j.get("links") or {}).get("public_url", ""), fecha=fecha_de_epoch(a.get("published_at")),
                 texto=limpiar(f"{a.get('description', '')} {a.get('functions', '')}"),
             )
 
 
 def desde_himalayas(consulta, fallos):
+    # Mantener la búsqueda de residencia y sumar páginas sin filtro de país.
+    for pais in ([PAIS, ""] if MERCADOS and PAIS else [PAIS]):
+        yield from paginas_himalayas(consulta, fallos, pais)
+
+
+def paginas_himalayas(consulta, fallos, pais):
+    filtro = f"&country={quote(pais)}" if pais else ""
     for pagina in (1, 2, 3):
-        url = f"https://himalayas.app/jobs/api/search?q={quote(consulta)}&country={quote(PAIS)}&page={pagina}"
+        url = f"https://himalayas.app/jobs/api/search?q={quote(consulta)}{filtro}&page={pagina}"
         datos = json_de(url, f"himalayas/{consulta}", fallos)
         for j in (datos or {}).get("jobs", []):
             lugares = j.get("locationRestrictions") or []
             yield dict(
                 fuente="Himalayas", empresa=j.get("companyName", ""), puesto=j.get("title", ""),
-                ubicacion=PAIS if PAIS in lugares else "Worldwide",
+                ubicacion=", ".join(lugares) if lugares else ("Remote" if MERCADOS else "Worldwide"), modalidad="Remoto",
                 url=j.get("applicationLink") or j.get("guid") or "", fecha=fecha_de_epoch(j.get("pubDate")),
                 texto=limpiar(j.get("description")),
             )
@@ -205,7 +215,7 @@ def desde_remotive(consulta, fallos):
     datos = json_de(f"https://remotive.com/api/remote-jobs?search={quote(consulta)}", f"remotive/{consulta}", fallos)
     for j in (datos or {}).get("jobs", []):
         yield dict(
-            fuente="Remotive", empresa=j.get("company_name", "").strip(), puesto=j.get("title", ""),
+            fuente="Remotive", modalidad="Remoto", empresa=j.get("company_name", "").strip(), puesto=j.get("title", ""),
             ubicacion=j.get("candidate_required_location", ""), url=j.get("url", ""),
             fecha=(j.get("publication_date") or "")[:10], texto=limpiar(j.get("description")),
         )
@@ -216,7 +226,7 @@ def desde_remoteok(etiqueta, fallos):
     datos = json_de(f"https://remoteok.com/api?tag={quote(etiqueta)}", f"remoteok/{etiqueta}", fallos)
     for j in (datos or [])[1:]:
         yield dict(
-            fuente="Remote OK", empresa=j.get("company", ""), puesto=j.get("position", ""),
+            fuente="Remote OK", modalidad="Remoto", empresa=j.get("company", ""), puesto=j.get("position", ""),
             ubicacion=j.get("location") or "", url=j.get("url", ""),
             fecha=(j.get("date") or "")[:10], texto=limpiar(j.get("description")),
         )
@@ -238,8 +248,12 @@ def motivo_de_rechazo(o, hoy, f):
         return "seniority o stack"
     if not o["url"]:
         return "sin url"
-    global_real = LUGAR_GLOBAL.search(o["ubicacion"])
-    if LUGAR_NO.search(o["ubicacion"]) or not (global_real or LUGAR_SI.search(o["ubicacion"] + " " + o["texto"][:1500])):
+    if MERCADOS:
+        datos = clasificar(o, MERCADOS, PAIS, LUGAR_SI, LUGAR_GLOBAL, LUGAR_NO)
+        if not datos:
+            return "ubicacion"
+        o.update(datos)
+    elif LUGAR_NO.search(o["ubicacion"]) or not (LUGAR_GLOBAL.search(o["ubicacion"]) or LUGAR_SI.search(o["ubicacion"] + " " + o["texto"][:1500])):
         return "ubicacion"
     if o["fecha"]:
         try:
@@ -314,7 +328,7 @@ def main():
             for oferta in lector(fuente, fallos):
                 vistas += 1
                 motivo = motivo_de_rechazo(oferta, hoy, f)
-                if motivo is None and buscar_duplicado(registradas + candidatas, oferta["url"], oferta["empresa"], oferta["puesto"])[0]:
+                if motivo is None and buscar_duplicado(registradas + candidatas, oferta["url"], oferta["empresa"], oferta["puesto"], oferta["ubicacion"])[0]:
                     motivo = "ya registrada"
                 if motivo:
                     rechazos[motivo] = rechazos.get(motivo, 0) + 1
@@ -325,6 +339,7 @@ def main():
                 candidatas.append(oferta)
             if detalle:
                 print(f"{tipo:<17} {str(fuente)[:30]:<30} {vistas - antes_vistas:>5} ofertas | pasan {len(candidatas) - antes_cand}", flush=True)
+    candidatas.sort(key=lambda c: c.get("prioridad", 0))
     salida = RAIZ / "candidatos.json"
     salida.write_text(json.dumps(candidatas, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"Revisadas: {vistas} | candidatas: {len(candidatas)} | filtradas: {rechazos}")

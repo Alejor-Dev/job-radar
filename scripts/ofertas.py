@@ -10,13 +10,14 @@ Uso (desde cualquier carpeta):
   python scripts/ofertas.py validate
   python scripts/ofertas.py resumen
 
-Un duplicado es la misma URL normalizada o la misma combinación empresa + puesto
+Un duplicado es la misma URL normalizada o la misma combinación empresa + puesto + ubicación
 (la misma oferta suele aparecer en un agregador y en el sitio original).
 Códigos de salida: 0 ok, 1 duplicado o datos inválidos.
 """
 import argparse
 import collections
 import csv
+import hashlib
 import datetime as dt
 import json
 import pathlib
@@ -29,7 +30,7 @@ CAMPOS = [
     "fecha", "fuente", "empresa", "puesto", "ubicacion", "modalidad", "url",
     "estado", "contacto", "notas", "requisitos", "ajuste", "verificacion",
     "fecha_publicacion", "proximo_paso", "motivo_descarte", "postulada_el",
-    "ultima_actualizacion",
+    "ultima_actualizacion", "mercado", "prioridad",
 ]
 ESTADOS = {"nueva", "aplicada", "respondida", "entrevista", "oferta", "rechazada", "descartada"}
 AJUSTES = {"", "alto", "medio", "bajo"}
@@ -56,6 +57,15 @@ def normalizar_url(url):
     return urlunsplit(("https", host, ruta, urlencode(query), ""))
 
 
+def id_aviso(url):
+    return hashlib.sha256(normalizar_url(url).encode()).hexdigest()[:12]
+
+
+def orden_cola(fila):
+    niveles = {"alto": 0, "medio": 1, "bajo": 2}
+    return fila.get("prioridad") or "1", niveles.get(fila.get("ajuste"), 3)
+
+
 def normalizar_texto(texto):
     sin_tildes = unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore").decode()
     return re.sub(r"[^a-z0-9]+", " ", sin_tildes.lower()).strip()
@@ -63,7 +73,7 @@ def normalizar_texto(texto):
 
 def clave_oferta(fila):
     empresa, puesto = normalizar_texto(fila.get("empresa")), normalizar_texto(fila.get("puesto"))
-    return (empresa, puesto) if empresa and puesto else None
+    return (empresa, puesto, normalizar_texto(fila.get("ubicacion"))) if empresa and puesto else None
 
 
 def leer(ruta):
@@ -83,18 +93,18 @@ def escribir(ruta, filas):
     temporal.replace(ruta)
 
 
-def buscar_duplicado(filas, url=None, empresa=None, puesto=None):
+def buscar_duplicado(filas, url=None, empresa=None, puesto=None, ubicacion=None):
     if url:
         destino = normalizar_url(url)
         for fila in filas:
             url_guardada = fila.get("url")
             if url_guardada and normalizar_url(url_guardada) == destino:
                 return fila, "misma URL"
-    clave = clave_oferta({"empresa": empresa, "puesto": puesto})
+    clave = clave_oferta({"empresa": empresa, "puesto": puesto, "ubicacion": ubicacion})
     if clave:
         for fila in filas:
             if clave_oferta(fila) == clave:
-                return fila, "misma empresa y puesto"
+                return fila, "misma empresa, puesto y ubicación"
     return None, None
 
 
@@ -139,7 +149,7 @@ def agregar(filas, datos):
     errores = errores_de(fila)
     if errores:
         return "invalida", "; ".join(errores)
-    existente, motivo = buscar_duplicado(filas, fila["url"], fila["empresa"], fila["puesto"])
+    existente, motivo = buscar_duplicado(filas, fila["url"], fila["empresa"], fila["puesto"], fila["ubicacion"])
     if existente:
         return "duplicada", f"{motivo}: {existente['empresa']} | {existente['puesto']} | {existente['estado']}"
     filas.append(fila)
@@ -147,7 +157,7 @@ def agregar(filas, datos):
 
 
 def cmd_check(args, ruta):
-    existente, motivo = buscar_duplicado(leer(ruta), args.url, args.empresa, args.puesto)
+    existente, motivo = buscar_duplicado(leer(ruta), args.url, args.empresa, args.puesto, args.ubicacion)
     if existente:
         print(f"DUPLICADA ({motivo}): {existente['empresa']} | {existente['puesto']} | estado={existente['estado']}")
         return 1
@@ -224,7 +234,7 @@ def cmd_validate(args, ruta):
         urls.setdefault(url, numero)
         clave = clave_oferta(fila)
         if clave and clave in claves:
-            print(f"Línea {numero}: empresa y puesto duplicados de la línea {claves[clave]}")
+            print(f"Línea {numero}: empresa, puesto y ubicación duplicados de la línea {claves[clave]}")
             problemas += 1
         if clave:
             claves.setdefault(clave, numero)
@@ -251,6 +261,7 @@ def main():
     p.add_argument("url")
     p.add_argument("--empresa")
     p.add_argument("--puesto")
+    p.add_argument("--ubicacion")
     p.set_defaults(fn=cmd_check)
 
     p = sub.add_parser("add")

@@ -176,7 +176,7 @@ def procesar(filas, empresa, puesto, url, texto):
     cv = CV.get(a["idioma"], CV["en"])
     carpeta = POSTULACIONES / dt.date.today().isoformat()
     carpeta.mkdir(parents=True, exist_ok=True)
-    ruta = carpeta / f"{nombre_archivo(empresa, puesto)}.md"
+    ruta = carpeta / f"{nombre_archivo(empresa, puesto)}-{ofertas.id_aviso(url)}.md"
     ruta.write_text(documento(empresa, puesto, url, a, pitch, mensaje, cv, a["largo"] < 400), encoding="utf-8")
     fila, _ = ofertas.buscar_duplicado(filas, url)
     if fila:
@@ -228,10 +228,9 @@ def main():
 
     filas = ofertas.leer(ofertas.CSV_DEFECTO)
     if args.cola:
-        orden = {"alto": 0, "medio": 1, "bajo": 2, "": 3}
         pendientes = [f for f in filas if f["estado"] == "nueva" and f["url"]
                       and (args.rehacer or not f.get("proximo_paso", "").startswith("Postulación"))]
-        pendientes.sort(key=lambda f: orden.get(f["ajuste"], 3))
+        pendientes.sort(key=ofertas.orden_cola)
         objetivo = pendientes[:args.cola]
     else:
         fila, _ = ofertas.buscar_duplicado(filas, args.url) if args.url else (None, "")
