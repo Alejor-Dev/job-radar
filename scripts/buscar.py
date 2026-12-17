@@ -50,7 +50,6 @@ MERCADOS = compilar_mercados(CONFIG.get("mercados", {}))
 EXTERIOR = {e.casefold() for e in CONFIG.get("empresas_exterior", [])}
 PAIS = CONFIG.get("pais", "")
 ROCKETSHIP_LUGARES = "|".join(map(re.escape, F.get("rocketship_lugares", []))) or "x^"
-ANOS = re.compile(r"(\d{1,2})\s*\+?\s*(?:-\s*\d{1,2}\s*)?(?:years|year|yrs|años|anos)\b", re.I)
 EMAIL = re.compile(r"[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}", re.I)
 SIN_ETIQUETAS = re.compile(r"<[^>]+>")
 
@@ -286,7 +285,7 @@ def motivo_de_rechazo(o, hoy, f):
                 return "antigua"
         except ValueError:
             pass
-    pedidos = [int(n) for n in ANOS.findall(o["texto"]) if int(n) <= 15]
+    pedidos = ranking.anios_pedidos(o["texto"])
     if pedidos and max(pedidos) > f["anos_max"]:
         return "pide mas anos"
     if pedidos and max(pedidos) < f["anos_min"]:
@@ -403,7 +402,7 @@ def main():
                     rechazos[motivo] = rechazos.get(motivo, 0) + 1
                     continue
                 oferta.update(condiciones(oferta, hoy, CONFIG))
-                oferta["anos_pedidos"] = sorted({int(n) for n in ANOS.findall(oferta["texto"]) if int(n) <= 15})
+                oferta["anos_pedidos"] = ranking.anios_pedidos(oferta["texto"])
                 oferta["emails"] = sorted({e.lower() for e in EMAIL.findall(oferta["texto"]) if not e.lower().endswith(".png")})
                 ranking.puntuar(oferta, CONFIG, hoy)
                 oferta["extracto"] = oferta.pop("texto")[:1800]

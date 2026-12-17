@@ -6,6 +6,8 @@ import unittest
 
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "scripts"))
+import agente
+import buscar
 import ofertas
 import ranking
 from condiciones import condiciones
@@ -35,6 +37,55 @@ class Salarios(unittest.TestCase):
             with self.subTest(texto=texto):
                 self.assertFalse(ranking.salario(texto))
         self.assertFalse(condiciones(dict(texto="Learning budget USD 2000 per year"), HOY, {})["moneda"])
+
+
+class Experiencia(unittest.TestCase):
+    def setUp(self):
+        self.config = json.loads((RAIZ / "config.example.json").read_text(encoding="utf-8"))
+        self.config["ranking"]["experiencia"] = 2
+
+    def comprobar(self, texto, minimo, motivo=None):
+        aviso = dict(puesto="Backend Developer", ubicacion="Remote LATAM", texto=texto,
+                     url="https://example.org/dev", fecha="")
+        filtros = buscar.compilar(self.config["filtros"])
+        self.assertEqual(buscar.motivo_de_rechazo(aviso, HOY, filtros), motivo)
+        ranking.puntuar(aviso, self.config, HOY)
+        self.assertEqual(aviso["experiencia_min"], str(minimo) if minimo is not None else "")
+        self.assertEqual(agente.analizar(texto)["anios_pedidos"], minimo or 0)
+        return aviso
+
+    def test_rangos(self):
+        for texto in ("2-6 años", "2–6 años", "2 — 6 years", "2 a 6 años", "2 to 6 yrs",
+                      "entre 2 y 6 años", "between 2 and 6 years", "2+ years"):
+            with self.subTest(texto=texto):
+                aviso = self.comprobar(texto, 2)
+                self.assertIn("Experiencia 20/20", aviso["desglose"])
+
+    def test_antiguedad_de_empresa(self):
+        for texto in ("Empresa con 12 años de trayectoria. Pedimos 2 años de experiencia.",
+                      "Company founded 10 years ago. 2+ years required.",
+                      "We have over 10 years of experience. Requirements: 2 years.",
+                      "12 years in business. 2 yr experience required."):
+            with self.subTest(texto=texto):
+                self.comprobar(texto, 2)
+
+    def test_sin_requisito(self):
+        for texto in ("10 años en el mercado", "Hace 8 años abrimos la oficina.",
+                      "Sin requisito explícito", "1.5 years", "2026 años", "8–2 años"):
+            with self.subTest(texto=texto):
+                aviso = self.comprobar(texto, None)
+                self.assertIn("Experiencia s/d", aviso["desglose"])
+
+    def test_requisitos_distintos(self):
+        texto = "3 años en soporte, 1 año con SQL, 3 años en aplicaciones."
+        self.assertEqual(ranking.anios_pedidos(texto), [1, 3])
+        aviso = self.comprobar(texto, 3)
+        self.assertIn("Experiencia 15/20", aviso["desglose"])
+
+    def test_exigencia_real_sobre_el_limite(self):
+        for texto in ("La empresa requiere 7 años de experiencia.", "7 years in business intelligence"):
+            with self.subTest(texto=texto):
+                self.comprobar(texto, 7, "pide mas anos")
 
 
 class Ranking(unittest.TestCase):

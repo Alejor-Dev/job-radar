@@ -14,7 +14,32 @@ RANGO = re.compile(
     rf"(?<![\w.,])({MONEDA})?\s*({IMPORTE})\s*({MONEDA})?"
     rf"(?:\s*(?:[-–—]|to\b|a\b|hasta\b)\s*({MONEDA})?\s*({IMPORTE})\s*({MONEDA})?)?(?!\w)", re.I)
 DIVISAS = {"US$": "USD", "U$S": "USD", "€": "EUR", "AR$": "ARS"}
-ANIOS = re.compile(r"\b(\d{1,2})\s*\+?\s*(?:[-–]\s*\d{1,2}\s*)?(?:years?|yrs|años|anos)\b", re.I)
+ANIOS = re.compile(
+    r"(?<!\w)(?<!\d[.,])(?P<minimo>\d{1,2})(?:\s*\+)?\s*"
+    r"(?:(?:[-–—]|a|hasta|to|and|y)\s*(?P<maximo>\d{1,2})(?:\s*\+)?\s*)?"
+    r"(?:years?|yrs?|años?|anos?)\b", re.I)
+# Evitar que la antigüedad de la empresa descarte a quien cumple los requisitos.
+HISTORIA_ANTES = re.compile(
+    r"\b(?:hace|(?:empresa|compañía|compania|organización|organizacion|startup|company|business|firm)"
+    r"\s+(?:con|de|lleva|tiene|with|has|of)|(?:tenemos|llevamos|we have))"
+    r"\s+(?:(?:más de|mas de|over|more than|casi|nearly)\s+)?$", re.I)
+HISTORIA_DESPUES = re.compile(
+    r"\s+(?:de (?:trayectoria|historia|existencia|antigüedad)|en el mercado|"
+    r"ago|in business(?=\s*(?:[.!?,;]|$))|on the market|of history)\b", re.I)
+
+
+def anios_pedidos(texto):
+    """Mínimos distintos que menciona el aviso, no una suma de experiencias."""
+    pedidos = set()
+    for m in ANIOS.finditer(texto or ""):
+        minimo = int(m["minimo"])
+        if minimo > 15 or (m["maximo"] and int(m["maximo"]) < minimo):
+            continue
+        if (HISTORIA_ANTES.search(texto, max(0, m.start() - 80), m.start())
+                or HISTORIA_DESPUES.match(texto, m.end())):
+            continue
+        pedidos.add(minimo)
+    return sorted(pedidos)
 
 
 def importe(valor):
@@ -61,7 +86,7 @@ def extraer(fila, config):
     agente = config["agente"]
     catalogo = agente["stack"] + agente["brecha"] + config.get("ranking", {}).get("catalogo", [])
     tecnologias = sorted({nombre for nombre, patron in catalogo if re.search(patron, texto, re.I)})
-    anios = [int(n) for n in ANIOS.findall(cuerpo) if int(n) <= 15]
+    anios = anios_pedidos(cuerpo)
     turno = JORNADA.search(texto)
     return dict(tecnologias=", ".join(tecnologias), experiencia_min=str(max(anios, default="")),
                 jornada=turno[0] if turno else "", **salario(cuerpo))

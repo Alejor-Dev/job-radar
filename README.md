@@ -238,8 +238,11 @@ favorito sobre esa lista.
 - **Filtros explicables.** Cada oferta descartada suma a un motivo (`puesto`, `seniority o stack`,
   `ubicacion`, `antigua`, `pide mas anos`, `ya registrada`), así ves por qué no te llegó algo y
   afinás las regex.
-- **Años pedidos.** Busca patrones como `3+ years`, `2-4 años` en el texto del aviso y descarta lo
-  que pide más de `anos_maximos`.
+- **Años pedidos.** El filtro, el ranking y el agente usan el mismo criterio. En rangos como
+  «2–6 años», «2 a 6 años» o «2 to 6 years» toman el mínimo (2). Si hay varios requisitos,
+  usan el mayor de los mínimos, sin sumarlos. Ignoran expresiones típicas de antigüedad de la
+  empresa, como «12 años de trayectoria». Es una estimación: revisá el aviso original.
+  No se reescribe la experiencia ya calculada en el CSV a partir de extractos incompletos.
 - **CSV como base de datos.** `ofertas.csv` es la fuente de verdad: estado (`nueva → aplicada →
   respondida → entrevista → oferta/rechazada/descartada`), ajuste, verificación, contacto, fechas.
   Escritura atómica (archivo temporal + `replace`) para no corromperlo si se corta la luz.

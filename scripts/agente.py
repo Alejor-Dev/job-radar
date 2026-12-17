@@ -40,7 +40,6 @@ PROYECTOS = [tuple(x) for x in AG["proyectos"]]
 
 SENIOR = re.compile(r"\b(senior|sr\.?|lead|staff|principal|arquitecto|architect)\b", re.I)
 JUNIOR = re.compile(r"\b(junior|jr\.?|trainee|entry[ -]?level|sin experiencia)\b", re.I)
-ANOS = re.compile(r"(\d{1,2})\s*\+?\s*(?:-\s*\d{1,2}\s*)?(?:years|year|yrs|años|anos)", re.I)
 ES = re.compile(r"\b(experiencia|desarrollador|requisitos|buscamos|conocimientos|empresa)\b", re.I)
 
 
@@ -55,7 +54,7 @@ def analizar(texto):
     hallado = [nombre for nombre, patron in STACK if re.search(patron, texto, re.I)]
     brechas = [nombre for nombre, patron in BRECHA if re.search(patron, texto, re.I)]
     proyectos = [(nombre, corto) for nombre, patron, corto in PROYECTOS if re.search(patron, texto, re.I)]
-    anios = [int(a) for a in ANOS.findall(texto)]
+    anios = ranking.anios_pedidos(texto)
     return {
         "hallado": hallado,
         "brechas": brechas,
