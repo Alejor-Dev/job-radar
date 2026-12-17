@@ -1,4 +1,4 @@
-# Job Radar International 3.1 · en desarrollo
+# Job Radar International 3.2 · en desarrollo
 
 El perfil de Argentina busca trabajar sin mudarse. Para activarlo, usá `"pais": "Argentina"` y el bloque
 `mercados` de `config.example.json`. Sin ese bloque se mantiene el filtro clásico.
@@ -49,6 +49,19 @@ No se consulta ningún servicio cartográfico. La silueta equirectangular se gen
 simplificando la capa de tierras
 [1:110m de Natural Earth](https://github.com/nvkelso/natural-earth-vector/blob/ca96624a56bd078437bca8184e78163e5039ad19/geojson/ne_110m_land.geojson),
 [de dominio público](https://www.naturalearthdata.com/about/terms-of-use/).
+
+## Avisos locales del navegador (3.2)
+
+En el panel, elegí **Activar avisos** y, si querés el aviso de escritorio, aceptá el
+permiso de tu navegador. Con el panel abierto se revisa cada minuto si hay
+seguimientos vencidos o vacantes nuevas guardadas hoy. Una vacante por confirmar
+no dispara un aviso de nueva oferta. El aviso de escritorio solo muestra cantidades,
+sin nombres, correos ni enlaces. La preferencia queda en ese navegador y se puede pausar.
+
+Si no das permiso o el navegador no soporta avisos de escritorio, el panel muestra
+las cantidades al lado del botón. No hay correo, Telegram, servicio externo ni
+notificaciones mientras el panel está cerrado. Los avisos no ejecutan una búsqueda
+ni cambian el estado de una postulación.
 
 ## Registro local SQLite
 

@@ -4,9 +4,11 @@ import argparse
 from collections import Counter
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+import avisos
 import estadisticas
 import ofertas
 import registro
@@ -21,6 +23,7 @@ ESTADOS = ("nueva", "aplicada", "respondida", "entrevista", "oferta", "rechazada
 EN_PROCESO = {"aplicada", "respondida", "entrevista", "oferta"}
 POR_PAGINA = 25
 ESTILO = Path(__file__).with_name("panel.css")
+SCRIPT_AVISOS = Path(__file__).with_name("avisos.js")
 HOST = "127.0.0.1"
 
 
@@ -43,6 +46,7 @@ def pagina(titulo, cuerpo, *, activa="ofertas"):
 <html lang="es-AR"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{e(titulo)} · Job Radar</title><link rel="stylesheet" href="/panel.css">
+<script src="/avisos.js" defer></script>
 </head><body>
 <header class="barra"><div class="marco">
 <a class="marca" href="/">JOB<span>RADAR</span></a>
@@ -50,6 +54,10 @@ def pagina(titulo, cuerpo, *, activa="ofertas"):
 <span class="local"><span aria-hidden="true"></span> Local · solo lectura</span>
 </div></header>
 <main class="marco">
+<section class="aviso-local" aria-label="Avisos del navegador">
+<button class="boton secundario" type="button" id="activar-avisos" aria-pressed="false">Activar avisos</button>
+<span id="estado-avisos" role="status">Los avisos quedan en este navegador.</span>
+</section>
 {cuerpo}
 </main>
 <footer class="marco">INTERNATIONAL <span>•</span> Tus registros se leen en este equipo.</footer>
@@ -198,7 +206,7 @@ def crear_servidor(almacen, puerto=8765):
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy",
-                             "default-src 'none'; img-src 'self'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+                             "default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(cuerpo)
@@ -217,9 +225,13 @@ def crear_servidor(almacen, puerto=8765):
 
             if partes.path == "/panel.css":
                 return self._enviar(200, ESTILO.read_bytes(), "text/css; charset=utf-8")
+            if partes.path == "/avisos.js":
+                return self._enviar(200, SCRIPT_AVISOS.read_bytes(), "text/javascript; charset=utf-8")
             if partes.path == "/mapa-mundo.svg":
                 return self._enviar(200, estadisticas.MAPA.read_bytes(), "image/svg+xml")
             try:
+                if partes.path == "/api/avisos":
+                    return self._enviar(200, json.dumps(avisos.hoy(almacen.leer())), "application/json; charset=utf-8")
                 if partes.path == "/estadisticas":
                     return self._enviar(200, pagina("Estadísticas", estadisticas.contenido(almacen.leer()), activa="estadisticas"))
                 if partes.path == "/":
