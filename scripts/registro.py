@@ -38,18 +38,22 @@ class RegistroCSV:
 class RegistroSQLite:
     argumento = "--db"
 
-    def __init__(self, ruta):
+    def __init__(self, ruta, *, solo_lectura=False):
         self.ruta = Path(ruta)
+        self.solo_lectura = solo_lectura
         self._previas = None
 
     @contextmanager
     def _conexion(self):
         try:
-            with closing(sqlite3.connect(self.ruta, timeout=5)) as con:
+            ruta = self.ruta.resolve().as_uri() + "?mode=ro" if self.solo_lectura else self.ruta
+            with closing(sqlite3.connect(ruta, timeout=5, uri=self.solo_lectura)) as con:
                 con.row_factory = sqlite3.Row
                 con.execute("PRAGMA foreign_keys = ON")
                 app, version = self._identidad(con)
                 if (app, version) != (APLICACION, VERSION):
+                    if self.solo_lectura:
+                        raise ErrorRegistro("La base no está inicializada o actualizada. Abrila primero con ofertas.py.")
                     con.execute("BEGIN IMMEDIATE")
                     with con:
                         self._migrar_esquema(con)
@@ -132,6 +136,8 @@ class RegistroSQLite:
 
     def escribir(self, filas, *, origen="alta", manual=False):
         """Guarda solo altas y cambios; no pisa ediciones simultáneas ni elimina filas."""
+        if self.solo_lectura:
+            raise ErrorRegistro("El registro es de solo lectura.")
         if self._previas is None:
             raise ErrorRegistro("Leé la base antes de editarla.")
         cambios, vistas = {}, set()

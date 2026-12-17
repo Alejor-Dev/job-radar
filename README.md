@@ -1,4 +1,4 @@
-# Job Radar International 2.4 · en desarrollo
+# Job Radar International 3.0 · en desarrollo
 
 El perfil de Argentina busca trabajar sin mudarse. Para activarlo, usá `"pais": "Argentina"` y el bloque
 `mercados` de `config.example.json`. Sin ese bloque se mantiene el filtro clásico.
@@ -20,6 +20,22 @@ El perfil de Argentina busca trabajar sin mudarse. Para activarlo, usá `"pais":
 - Mantené los datos personales en archivos locales. El flujo original de búsqueda diaria en Actions sube
   el CSV y las postulaciones al repositorio. No lo uses con registros personales.
 - Pruebas sin red: `python -m unittest discover -s tests`.
+
+## Panel web local (3.0)
+
+~~~bash
+python scripts/panel.py --db ofertas.sqlite3
+~~~
+
+Abrí **http://127.0.0.1:8765/** en la misma computadora. El panel permite buscar por
+empresa, puesto o ubicación, filtrar por alcance y estado, y abrir el detalle con
+puntaje, brechas y el historial guardado. Para iniciar con un CSV, pasá `--csv ofertas.csv`.
+Si empezás con SQLite desde cero, inicializá la base antes con
+`python scripts/ofertas.py --db ofertas.sqlite3 resumen`.
+
+El panel es de solo lectura. No se publica, no descarga vacantes y no muestra tu CV ni
+las notas libres o correos del registro. Usá los comandos de seguimiento para registrar
+cambios; al recargar el panel se reflejan los datos locales. Cerralo con Ctrl+C.
 
 ## Registro local SQLite
 
