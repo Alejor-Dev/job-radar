@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ciclo diario: busca ofertas, las registra en ofertas.csv y prepara postulaciones.
+"""Ciclo diario: busca ofertas, las registra en CSV o SQLite y prepara postulaciones.
 
 Uso (desde cualquier carpeta):
   python scripts/diario.py
@@ -33,6 +33,7 @@ from buscar import grupo_pendiente
 from condiciones import CAMPOS, etiquetas
 import monitoreo
 import ranking
+import registro
 import ofertas  # noqa: E402
 from config import CONFIG, agregar_filtros, argumentos_de_filtro, cargar_env  # noqa: E402
 
@@ -107,8 +108,10 @@ def enviar(mail, usuario, clave):
         s.send_message(mail)
 
 
-def buscar(detalle=False, extra=()):
+def buscar(detalle=False, extra=(), almacen=None):
     comando = [sys.executable, str(RAIZ / "scripts" / "buscar.py")] + (["--detalle"] if detalle else []) + list(extra)
+    if almacen is not None:
+        comando += [almacen.argumento, str(almacen.ruta)]
     if detalle:
         salida = subprocess.run(comando, text=True, encoding="utf-8")
     else:
@@ -131,23 +134,25 @@ def main():
     parser.add_argument("--max", type=int, default=8, help="máximo de mails por corrida (por defecto 8)")
     parser.add_argument("--test", action="store_true", help="comprobación rápida sin buscar ni enviar")
     parser.add_argument("--detalle", action="store_true", help="muestra en vivo cada fuente que consulta la búsqueda")
-    parser.add_argument("--sin-buscar", action="store_true", help="no busca; solo rearma el reporte y la cola desde ofertas.csv")
+    parser.add_argument("--sin-buscar", action="store_true", help="no busca; solo rearma el reporte y la cola desde el registro")
     agregar_filtros(parser)
+    registro.argumentos(parser)
     args = parser.parse_args()
     if args.test:
         return autocomprobacion()
 
+    almacen = registro.elegir(args)
     cargar_env()
     hoy = dt.date.today().isoformat()
     carpeta = POSTULACIONES / hoy
     try:
-        candidatos = [] if args.sin_buscar else buscar(args.detalle, argumentos_de_filtro(args))
+        candidatos = [] if args.sin_buscar else buscar(args.detalle, argumentos_de_filtro(args), almacen)
     except subprocess.CalledProcessError as error:
         print(f"La búsqueda falló (código {error.returncode}).", file=sys.stderr)
         return error.returncode
     print(f"Candidatas de buscar.py: {len(candidatos)}")
 
-    filas = ofertas.leer(ofertas.CSV_DEFECTO)
+    filas = almacen.leer()
     nuevas = []
     for c in candidatos:
         ajuste = "" if c.get("solo_resumen") else ajuste_de(c.get("extracto", ""), c.get("puesto", ""))
@@ -166,7 +171,7 @@ def main():
             nuevas.append((c, datos))
         elif resultado == "invalida":
             print(f"INVALIDA: {detalle}")
-    ofertas.escribir(ofertas.CSV_DEFECTO, filas)
+    almacen.escribir(filas)
     if nuevas:
         carpeta.mkdir(parents=True, exist_ok=True)
         archivo = carpeta / "textos.json"
@@ -217,7 +222,7 @@ def main():
                 grupos[categoria].append(fila)
     for grupo in grupos.values():
         grupo.sort(key=ofertas.orden_cola)
-    ofertas.escribir(ofertas.CSV_DEFECTO, filas)
+    almacen.escribir(filas)
     cola = sorted(grupos["internacional"] + grupos["argentina"] + grupos["general"], key=ofertas.orden_cola)
     con_mail = [f for f in cola if "@" in f.get("contacto", "")]
     sin_mail = [f for f in cola if "@" not in f.get("contacto", "")]
@@ -276,4 +281,4 @@ def autocomprobacion():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(registro.sin_traza(main))

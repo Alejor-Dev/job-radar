@@ -8,7 +8,7 @@ Uso:
 
 Lee fuentes.json y los filtros de config.json, consulta las APIs públicas de cada ATS y de las bolsas de empleo, y lee
 con Scrapling las páginas públicas de Remote Rocketship. Filtra por puesto, seniority, ubicación, antigüedad,
-años pedidos y palabras clave, quita lo que ya está en ofertas.csv y escribe candidatos.json.
+años pedidos y palabras clave, quita lo que ya está en el registro de ofertas y escribe candidatos.json.
 Los filtros de la línea de comandos pisan los de config.json solo para esa corrida.
 
 Reglas: solo páginas públicas, sin iniciar sesión, sin evadir protecciones y con pausa
@@ -34,7 +34,8 @@ from portales_ar import lectores_argentinos
 from mercados import clasificar, compilar_mercados
 from portales import lectores_internacionales
 from monitoreo import Monitor
-from ofertas import orden_cola, CSV_DEFECTO, clave_oferta, normalizar_url, leer  # noqa: E402
+import registro
+from ofertas import orden_cola, clave_oferta, normalizar_url  # noqa: E402
 from config import CONFIG, agregar_filtros, filtros  # noqa: E402
 
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
@@ -362,9 +363,11 @@ def main():
     parser.add_argument("--detalle", action="store_true", help="una línea por fuente mientras busca")
     parser.add_argument("--test", action="store_true", help="comprobación rápida de los filtros, sin buscar")
     agregar_filtros(parser)
+    registro.argumentos(parser)
     args = parser.parse_args()
     if args.test:
         return autocomprobacion()
+    registradas = registro.elegir(args).leer()
     f = compilar(filtros(args))
     logging.disable(logging.INFO)
     fuentes = json.loads((RAIZ / "fuentes.json").read_text(encoding="utf-8"))
@@ -378,7 +381,6 @@ def main():
     f["zona"] = cargar_zona(CONFIG, RAIZ, json_de)
     lectores.update(lectores_internacionales(json_de, limpiar, RAIZ))
     monitor = Monitor(RAIZ)
-    registradas = leer(CSV_DEFECTO)
     urls = {normalizar_url(o["url"]) for o in registradas if o.get("url")}
     claves = {clave_oferta(o) for o in registradas} - {None}
     hoy = dt.date.today()
@@ -425,4 +427,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(registro.sin_traza(main))

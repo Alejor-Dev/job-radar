@@ -1,4 +1,6 @@
 {
+  "registro": "csv",
+
   "perfil": {
     "nombre": "Tu Nombre",
     "nombre_corto": "Tu",

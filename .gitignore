@@ -11,3 +11,9 @@ postulaciones/
 /.jobicy.json
 /estado-fuentes.json
 /.localidades.json
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*

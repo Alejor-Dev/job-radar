@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Registro de ofertas: alta, control de duplicados, cambios de estado y resumen.
+"""Registro de ofertas: alta, duplicados, estados, resumen y migración.
 
 Uso (desde cualquier carpeta):
   python scripts/ofertas.py check URL [--empresa X --puesto Y]
@@ -9,6 +9,7 @@ Uso (desde cualquier carpeta):
   python scripts/ofertas.py list [--estado nueva] [--ajuste alto]
   python scripts/ofertas.py validate
   python scripts/ofertas.py resumen
+  python scripts/ofertas.py --db ofertas.sqlite3 migrar-csv ofertas.csv
 
 Un duplicado es la misma URL normalizada o la misma combinación empresa + puesto + ubicación
 (la misma oferta suele aparecer en un agregador y en el sitio original).
@@ -115,7 +116,12 @@ def buscar_duplicado(filas, url=None, empresa=None, puesto=None, ubicacion=None)
 
 def errores_de(fila):
     errores = []
-    if not fila.get("url", "").startswith("http"):
+    try:
+        partes = urlsplit(fila.get("url", ""))
+        url_valida = partes.scheme in {"http", "https"} and partes.hostname
+    except ValueError:
+        url_valida = False
+    if not url_valida:
         errores.append("url inválida o faltante")
     if not fila.get("empresa"):
         errores.append("falta empresa")
@@ -161,8 +167,8 @@ def agregar(filas, datos):
     return "agregada", f"{fila['empresa']} | {fila['puesto']}"
 
 
-def cmd_check(args, ruta):
-    existente, motivo = buscar_duplicado(leer(ruta), args.url, args.empresa, args.puesto, args.ubicacion)
+def cmd_check(args, registro):
+    existente, motivo = buscar_duplicado(registro.leer(), args.url, args.empresa, args.puesto, args.ubicacion)
     if existente:
         print(f"DUPLICADA ({motivo}): {existente['empresa']} | {existente['puesto']} | estado={existente['estado']}")
         return 1
@@ -170,18 +176,18 @@ def cmd_check(args, ruta):
     return 0
 
 
-def cmd_add(args, ruta):
-    filas = leer(ruta)
+def cmd_add(args, registro):
+    filas = registro.leer()
     resultado, detalle = agregar(filas, parsear_pares(args.pares))
     print(f"{resultado.upper()}: {detalle}")
     if resultado != "agregada":
         return 1
-    escribir(ruta, filas)
+    registro.escribir(filas)
     return 0
 
 
-def cmd_import(args, ruta):
-    filas = leer(ruta)
+def cmd_import(args, registro):
+    filas = registro.leer()
     registros = json.loads(pathlib.Path(args.archivo).read_text(encoding="utf-8"))
     conteo = collections.Counter()
     for registro in registros:
@@ -189,13 +195,13 @@ def cmd_import(args, ruta):
         conteo[resultado] += 1
         if resultado != "agregada":
             print(f"{resultado.upper()}: {registro.get('url')} -> {detalle}")
-    escribir(ruta, filas)
+    registro.escribir(filas)
     print(f"agregadas={conteo['agregada']} duplicadas={conteo['duplicada']} invalidas={conteo['invalida']} total={len(filas)}")
     return 1 if conteo["invalida"] else 0
 
 
-def cmd_set(args, ruta):
-    filas = leer(ruta)
+def cmd_set(args, registro):
+    filas = registro.leer()
     existente, _ = buscar_duplicado(filas, args.url)
     if not existente:
         print("No existe una oferta con esa URL")
@@ -209,13 +215,13 @@ def cmd_set(args, ruta):
         candidata["postulada_el"] = hoy()
     candidata["ultima_actualizacion"] = hoy()
     existente.update(candidata)
-    escribir(ruta, filas)
+    registro.escribir(filas)
     print(f"ACTUALIZADA: {existente['empresa']} | {existente['puesto']} | estado={existente['estado']}")
     return 0
 
 
-def cmd_list(args, ruta):
-    for fila in leer(ruta):
+def cmd_list(args, registro):
+    for fila in registro.leer():
         if args.estado and fila["estado"] != args.estado:
             continue
         if args.ajuste and fila["ajuste"] != args.ajuste:
@@ -224,8 +230,8 @@ def cmd_list(args, ruta):
     return 0
 
 
-def cmd_validate(args, ruta):
-    filas = leer(ruta)
+def cmd_validate(args, registro):
+    filas = registro.leer()
     problemas = 0
     urls, claves = {}, {}
     for numero, fila in enumerate(filas, start=2):
@@ -247,19 +253,28 @@ def cmd_validate(args, ruta):
     return 1 if problemas else 0
 
 
-def cmd_resumen(args, ruta):
-    filas = leer(ruta)
+def cmd_resumen(args, registro):
+    filas = registro.leer()
     print(f"Total: {len(filas)}")
     for estado, cantidad in collections.Counter(f["estado"] for f in filas).most_common():
         print(f"  {estado}: {cantidad}")
     return 0
 
 
+def cmd_migrar_csv(args, registro):
+    from registro import migrar_csv
+    agregadas, duplicadas = migrar_csv(args.archivo, registro)
+    print(f"Migradas: {agregadas} | ya registradas o duplicadas: {duplicadas}")
+    return 0
+
+
 def main():
+    import registro
+
     for flujo in (sys.stdout, sys.stderr):
         flujo.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--csv", type=pathlib.Path, default=CSV_DEFECTO, help="ruta del CSV (por defecto, ofertas.csv)")
+    registro.argumentos(parser)
     sub = parser.add_subparsers(dest="comando", required=True)
 
     p = sub.add_parser("check")
@@ -290,9 +305,14 @@ def main():
     sub.add_parser("validate").set_defaults(fn=cmd_validate)
     sub.add_parser("resumen").set_defaults(fn=cmd_resumen)
 
+    p = sub.add_parser("migrar-csv", help="copiar un CSV existente a SQLite sin modificarlo")
+    p.add_argument("archivo")
+    p.set_defaults(fn=cmd_migrar_csv)
+
     args = parser.parse_args()
-    return args.fn(args, args.csv)
+    return args.fn(args, registro.elegir(args))
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    from registro import sin_traza
+    sys.exit(sin_traza(main))

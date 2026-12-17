@@ -18,8 +18,30 @@ El perfil de Argentina busca trabajar sin mudarse. Para activarlo, usá `"pais":
 - Himalayas consulta tanto el país de residencia como páginas internacionales. Get on Board conserva los destinos del anuncio.
   La cobertura depende de las fuentes y de las páginas consultadas.
 - Mantené los datos personales en archivos locales. El flujo original de búsqueda diaria en Actions sube
-  el CSV y las postulaciones al repositorio. No lo actives con datos privados en un fork público.
+  el CSV y las postulaciones al repositorio. No lo uses con registros personales.
 - Pruebas sin red: `python -m unittest discover -s tests`.
+
+## Registro local SQLite
+
+Los comandos siguen usando el CSV por defecto. Para migrar una copia del registro existente sin
+alterar el CSV original y probar la nueva base, ejecutá:
+
+```bash
+python scripts/ofertas.py --db ofertas.sqlite3 migrar-csv ofertas.csv
+python scripts/ofertas.py --db ofertas.sqlite3 list
+python scripts/diario.py --db ofertas.sqlite3 --sin-buscar
+```
+
+Si empezás desde cero, omití la migración. Para usar siempre SQLite, incluida la tarea
+local de Windows, agregá `"registro": "sqlite"` a tu `config.json`. Eso selecciona
+`ofertas.sqlite3` junto al proyecto; `--db RUTA` y `--csv RUTA` tienen prioridad.
+Usá solo uno de los dos: no se sincronizan entre sí.
+
+La migración conserva los campos y estados existentes y no agrega duplicados ni reemplaza
+registros ya presentes. Si encuentra una fila inválida, se detiene sin migrar ninguna.
+Las operaciones de SQLite se guardan en transacciones y no pisan cambios simultáneos.
+La base y sus archivos auxiliares no se versionan; mantené una copia de seguridad local
+con los procesos del radar cerrados.
 
 ## Ranking y Top 10 de la versión 2.3
 

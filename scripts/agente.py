@@ -4,11 +4,11 @@
 Uso:
   python agente.py URL                     # una oferta puntual
   python agente.py --cola 5                # las N pendientes de mejor ajuste
-  python agente.py --cola 5 --sin-bajar    # solo con el texto ya guardado en el CSV
+  python agente.py --cola 5 --sin-bajar    # solo con el texto ya guardado
   python agente.py --test
 
 Usa stack, brechas, proyectos y textos de config.json.
-Deja un .md por oferta en postulaciones/<fecha>/ y marca la fila en ofertas.csv.
+Deja un .md por oferta en postulaciones/<fecha>/ y actualiza el registro.
 No envía nada: la revisás y la enviás vos.
 """
 import argparse
@@ -21,6 +21,7 @@ import unicodedata
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import ranking
+import registro
 import ofertas  # noqa: E402
 from buscar import grupo_pendiente, json_de, limpiar, obtener  # noqa: E402
 from config import CONFIG  # noqa: E402
@@ -219,14 +220,16 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("url", nargs="?", help="URL de la oferta")
     parser.add_argument("--cola", type=int, default=0, help="generar para las N pendientes de mejor ajuste")
-    parser.add_argument("--sin-bajar", action="store_true", help="usar el texto ya guardado en ofertas.csv")
+    parser.add_argument("--sin-bajar", action="store_true", help="usar el texto ya guardado")
     parser.add_argument("--rehacer", action="store_true", help="volver a generar las que ya tienen postulación")
     parser.add_argument("--test", action="store_true")
+    registro.argumentos(parser)
     args = parser.parse_args()
     if args.test:
         return autocomprobacion()
 
-    filas = ofertas.leer(ofertas.CSV_DEFECTO)
+    almacen = registro.elegir(args)
+    filas = almacen.leer()
     if args.cola:
         pendientes = [f for f in filas if f["estado"] == "nueva" and f["url"]
                       and grupo_pendiente(f) not in {"excluida", "revisar"}
@@ -262,9 +265,9 @@ def main():
             print(f"  {empresa}: sin texto ({len(texto)} caracteres), se saltea")
             continue
         procesar(filas, empresa, puesto, url, texto)
-    ofertas.escribir(ofertas.CSV_DEFECTO, filas)
+    almacen.escribir(filas)
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(registro.sin_traza(main))
