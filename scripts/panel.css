@@ -59,3 +59,14 @@ footer { padding: 1.5rem 0 2rem; font-size: .8rem }
   .filtros label { flex: 1; min-width: 8rem }
   table { min-width: 33rem }
 }
+
+.mapa-caja { background: linear-gradient(145deg,#112335,var(--superficie)) }
+.mapa { background: #0c1626; border: 1px solid var(--borde); border-radius: .62rem; width: 100%; display: block }
+.mapa circle { fill: #79f3ccaa; stroke: #9ff9dd; stroke-width: 1 }
+.nota { color: var(--muted); font-size: .84rem }
+.estadisticas { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,22rem),1fr)); gap: 1rem }
+.estadisticas .registro { margin: 0 }
+.barras ol { padding: 0; margin: .8rem 0 0; list-style: none }
+.barras li { display: grid; grid-template-columns: minmax(8rem, 1.5fr) minmax(3rem,1fr) 2rem; align-items: center; gap: .5rem; padding: .35rem 0 }
+.barras meter { width: 100%; accent-color: var(--acento) }
+.barras strong { text-align: right }

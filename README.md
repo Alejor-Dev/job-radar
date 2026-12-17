@@ -1,4 +1,4 @@
-# Job Radar International 3.0 · en desarrollo
+# Job Radar International 3.1 · en desarrollo
 
 El perfil de Argentina busca trabajar sin mudarse. Para activarlo, usá `"pais": "Argentina"` y el bloque
 `mercados` de `config.example.json`. Sin ese bloque se mantiene el filtro clásico.
@@ -36,6 +36,19 @@ Si empezás con SQLite desde cero, inicializá la base antes con
 El panel es de solo lectura. No se publica, no descarga vacantes y no muestra tu CV ni
 las notas libres o correos del registro. Usá los comandos de seguimiento para registrar
 cambios; al recargar el panel se reflejan los datos locales. Cerralo con Ctrl+C.
+
+## Estadísticas y mapa (3.1)
+
+Abrí **Estadísticas** en el panel para ver los mercados mencionados, modalidades,
+fuentes y estados del registro local. Una oferta con varios destinos suma una vez
+en cada uno; el total de ofertas no es la suma de los mercados. Global y las regiones
+no se asignan arbitrariamente a países. Los marcadores no indican la sede del empleador
+ni confirman los permisos de trabajo.
+
+No se consulta ningún servicio cartográfico. La silueta equirectangular se generó
+simplificando la capa de tierras
+[1:110m de Natural Earth](https://github.com/nvkelso/natural-earth-vector/blob/ca96624a56bd078437bca8184e78163e5039ad19/geojson/ne_110m_land.geojson),
+[de dominio público](https://www.naturalearthdata.com/about/terms-of-use/).
 
 ## Registro local SQLite
 

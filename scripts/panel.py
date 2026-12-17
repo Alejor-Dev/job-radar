@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+import estadisticas
 import ofertas
 import registro
 
@@ -45,7 +46,7 @@ def pagina(titulo, cuerpo, *, activa="ofertas"):
 </head><body>
 <header class="barra"><div class="marco">
 <a class="marca" href="/">JOB<span>RADAR</span></a>
-<nav aria-label="Secciones"><a href="/" {'aria-current="page"' if activa == 'ofertas' else ''}>Ofertas</a></nav>
+<nav aria-label="Secciones"><a href="/" {'aria-current="page"' if activa == 'ofertas' else ''}>Ofertas</a><a href="/estadisticas" {'aria-current="page"' if activa == 'estadisticas' else ''}>Estadísticas</a></nav>
 <span class="local"><span aria-hidden="true"></span> Local · solo lectura</span>
 </div></header>
 <main class="marco">
@@ -197,7 +198,7 @@ def crear_servidor(almacen, puerto=8765):
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy",
-                             "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+                             "default-src 'none'; img-src 'self'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(cuerpo)
@@ -216,7 +217,11 @@ def crear_servidor(almacen, puerto=8765):
 
             if partes.path == "/panel.css":
                 return self._enviar(200, ESTILO.read_bytes(), "text/css; charset=utf-8")
+            if partes.path == "/mapa-mundo.svg":
+                return self._enviar(200, estadisticas.MAPA.read_bytes(), "image/svg+xml")
             try:
+                if partes.path == "/estadisticas":
+                    return self._enviar(200, pagina("Estadísticas", estadisticas.contenido(almacen.leer()), activa="estadisticas"))
                 if partes.path == "/":
                     return self._enviar(200, portada(almacen.leer(), q))
                 if partes.path == "/oferta":

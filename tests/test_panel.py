@@ -85,6 +85,16 @@ class HTTPPanel(unittest.TestCase):
         self.assertIn("entrevista", detalle)
         self.assertIsNotNone(self.pedir("/panel.css")[1].get("Content-Type"))
 
+    def test_http_publica_estadisticas_y_mapa_local(self):
+        estado, headers, html = self.pedir("/estadisticas")
+        self.assertEqual(estado, 200)
+        self.assertIn("Estadísticas del radar", html)
+        self.assertIn("img-src 'self'", headers["Content-Security-Policy"])
+        estado, headers, svg = self.pedir("/mapa-mundo.svg")
+        self.assertEqual(estado, 200)
+        self.assertEqual(headers["Content-Type"], "image/svg+xml")
+        self.assertIn('viewBox="0 0 900 450"', svg)
+
     def test_http_no_acepta_host_externo_ni_modifica(self):
         original = self.db.read_bytes()
         self.assertEqual(self.pedir("/", Host="example.org")[0], 400)
