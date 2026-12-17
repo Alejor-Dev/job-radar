@@ -1,4 +1,4 @@
-# Job Radar International 3.2 · en desarrollo
+# Job Radar International 4.0 · en desarrollo
 
 El perfil de Argentina busca trabajar sin mudarse. Para activarlo, usá `"pais": "Argentina"` y el bloque
 `mercados` de `config.example.json`. Sin ese bloque se mantiene el filtro clásico.
@@ -62,6 +62,27 @@ Si no das permiso o el navegador no soporta avisos de escritorio, el panel muest
 las cantidades al lado del botón. No hay correo, Telegram, servicio externo ni
 notificaciones mientras el panel está cerrado. Los avisos no ejecutan una búsqueda
 ni cambian el estado de una postulación.
+
+## Preparación con IA local (4.0)
+
+La IA es opcional y no interviene en la búsqueda, el puntaje ni el seguimiento.
+Con una oferta guardada podés revisar primero qué datos se usarán:
+
+~~~bash
+python scripts/ia.py --db ofertas.sqlite3 https://example.org/oferta --ver-datos
+python scripts/ia.py --db ofertas.sqlite3 https://example.org/oferta --modelo qwen2.5:3b
+~~~
+
+Reemplazá la URL y el modelo de ejemplo por una oferta guardada y por el nombre de un modelo
+GGUF ya instalado en tu [Ollama local](https://docs.ollama.com/). El primer comando solo
+muestra campos del aviso. El segundo pide un resumen, preguntas para practicar entrevista y
+cosas para confirmar. No abre el CV ni incluye el perfil personal, las notas o los contactos en la consulta. No guarda
+la guía y no modifica el registro. Confirmá los requisitos en el aviso original.
+
+La conexión va solo a `127.0.0.1:11434` (podés cambiar el puerto, no la dirección).
+No descarga modelos, no sigue redirecciones ni ofrece servicios en la nube. Para reforzar
+el modo local, iniciá Ollama con `OLLAMA_NO_CLOUD=1` según su
+[configuración oficial](https://docs.ollama.com/faq). No necesitás Ollama para las demás funciones.
 
 ## Registro local SQLite
 
