@@ -24,7 +24,7 @@ class HTMLPanel(unittest.TestCase):
         contenido = panel.portada(filas, {"q": ["nandu"], "estado": ["entrevista"], "grupo": ["internacional"]})
         self.assertIn("Backend Developer 1", contenido)
         self.assertNotIn("Backend Developer 2", contenido)
-        self.assertIn("1 resultados", contenido)
+        self.assertIn("1 resultado</span>", contenido)
 
     def test_siguiente_pagina_conserva_filtros(self):
         filas = [muestra(i) for i in range(1, 30)]
@@ -78,6 +78,8 @@ class HTTPPanel(unittest.TestCase):
         self.assertEqual(headers["Cache-Control"], "no-store")
         self.assertIn("default-src 'none'", headers["Content-Security-Policy"])
         self.assertIn("Backend Developer 1", contenido)
+        self.assertIn('class="resumen-movil"', contenido)
+        self.assertIn("Encaje: 79/100", contenido)
         enlace = "/oferta?id=" + ofertas.id_aviso(muestra(1)["url"])
         estado, _, detalle = self.pedir(enlace)
         self.assertEqual(estado, 200)

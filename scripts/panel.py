@@ -110,13 +110,24 @@ def fila_tabla(f):
     if identificador:
         puesto = f'<a class="puesto" href="{e(destino)}">{puesto}</a>'
     puntaje = f.get("puntaje", "")
+    encaje = e(puntaje) if puntaje not in ("", None) else "—"
+    alcance = e(GRUPOS.get(f.get("grupo"), "Sin clasificar"))
+    estado = e(f.get("estado") or "Sin estado")
+    lugar = e(f.get("ubicacion") or "Sin ubicación")
+    modalidad = e(f.get("modalidad") or "Por confirmar")
     return f"""<tr>
-<td>{puesto}<br><span>{e(f.get("empresa"))}</span></td>
-<td>{e(f.get("ubicacion") or "Sin ubicación")}<br><span>{e(f.get("modalidad") or "Por confirmar")}</span></td>
-<td>{e(GRUPOS.get(f.get("grupo"), "Sin clasificar"))}</td>
-<td><span class="estado">{e(f.get("estado") or "Sin estado")}</span></td>
-<td>{e(puntaje) if puntaje not in ("", None) else "—"}</td>
+<td>{puesto}<br><span>{e(f.get("empresa"))}</span>
+  <div class="oferta-movil">
+    <div>{lugar} · {modalidad}</div>
+    <div>{alcance}</div><div class="resumen-movil"><span class="estado">{estado}</span><span>Encaje: {encaje}{"/100" if encaje != "—" else ""}</span></div>
+  </div>
+</td>
+<td>{lugar}<br><span>{modalidad}</span></td>
+<td>{alcance}</td>
+<td><span class="estado">{estado}</span></td>
+<td>{encaje}</td>
 </tr>"""
+
 
 
 def portada(filas, query):
@@ -139,12 +150,14 @@ def portada(filas, query):
             return f'<a class="boton secundario" href="{e(url)}">{etiqueta}</a>'
         return ""
 
+    suma = len(filas_filtradas)
+    resultados = f"{suma} {'resultado' if suma == 1 else 'resultados'}"
     cuerpo = f"""<section class="intro"><p class="etiqueta">INTERNATIONAL / PANEL DE BÚSQUEDA</p>
 <h1>Radar de oportunidades</h1>
 <p>Revisá el encaje y el avance de cada oferta. El puntaje es orientativo, no una garantía.</p></section>
 {tarjetas(filas)}
 <section class="registro" aria-labelledby="titulo-ofertas">
-<div class="encabezado"><h2 id="titulo-ofertas">Ofertas guardadas</h2><span>{len(filas_filtradas)} resultados</span></div>
+<div class="encabezado"><h2 id="titulo-ofertas">Ofertas guardadas</h2><span>{resultados}</span></div>
 <form action="/" method="get" class="filtros">
 <label>Buscar<input type="search" name="q" maxlength="100" value="{e(q)}" placeholder="Puesto, empresa o ciudad"></label>
 <label>Estado<select name="estado">{opciones([("", "Todos los estados"), *((s, s.title()) for s in ESTADOS)], estado)}</select></label>

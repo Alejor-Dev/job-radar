@@ -74,3 +74,13 @@ footer { padding: 1.5rem 0 2rem; font-size: .8rem }
 .aviso-local { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem 1rem; justify-content: flex-end;
   padding: .75rem 0 .25rem; color: var(--muted); font-size: .84rem }
 .aviso-local .boton { min-height: 2rem; padding: .3rem .55rem }
+
+.oferta-movil { display: none }
+.estadisticas { grid-template-columns: repeat(2,minmax(0,1fr)) }
+@media (max-width: 36rem) {
+  .estadisticas { grid-template-columns: minmax(0,1fr) }
+  .tabla table { min-width: 0 }
+  .tabla th:not(:first-child), .tabla td:not(:first-child) { display: none }
+  .oferta-movil { display: grid; gap: .24rem; margin-top: .43rem; color: var(--muted); font-size: .8rem }
+  .resumen-movil { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .6rem }
+}

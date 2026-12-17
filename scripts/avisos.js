@@ -17,6 +17,8 @@
   let timer;
   let ciclo = 0;
 
+  const cantidad = (n, singular, plural) => n + " " + (n === 1 ? singular : plural);
+
   function actualizarBoton() {
     boton.textContent = activo ? "Pausar avisos" : "Activar avisos";
     boton.setAttribute("aria-pressed", String(activo));
@@ -42,13 +44,16 @@
       guardar(claveVistos, vistos);
       const monto = datos.seguimientos.length;
       const ofertas = datos.nuevas.length;
-      estado.textContent = monto + " seguimientos pendientes · " + ofertas + " ofertas guardadas hoy"
+      estado.textContent = cantidad(monto, "seguimiento pendiente", "seguimientos pendientes") + " · "
+        + cantidad(ofertas, "oferta guardada hoy", "ofertas guardadas hoy")
         + (permiso() ? "" : " · avisos solo en el panel");
       if ((nuevosSeguimientos || nuevosAvisos) && permiso()) {
         try {
+          const partes = [];
+          if (nuevosSeguimientos) partes.push(cantidad(nuevosSeguimientos, "seguimiento pendiente", "seguimientos pendientes"));
+          if (nuevosAvisos) partes.push(cantidad(nuevosAvisos, "oferta nueva", "ofertas nuevas"));
           const aviso = new Notification("Job Radar", {
-            body: nuevosSeguimientos + " seguimientos pendientes y " + nuevosAvisos + " nuevas ofertas para revisar.",
-            tag: "job-radar-local",
+            body: partes.join(" y ") + " para revisar.", tag: "job-radar-local",
           });
           aviso.onclick = () => { window.focus(); aviso.close(); };
         } catch {

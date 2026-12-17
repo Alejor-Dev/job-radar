@@ -43,14 +43,14 @@ async function probar() {
   assert.equal(preguntas, 1);
   assert.equal(peticiones, 1);
   assert.equal(avisos.length, 1);
-  assert.match(estado.textContent, /1 seguimientos.*1 ofertas/);
+  assert.match(estado.textContent, /1 seguimiento pendiente.*1 oferta guardada/);
   assert.doesNotMatch(avisos[0].body, /uno|dos/);
   await pendiente();
   assert.equal(avisos.length, 1);
   datos.nuevas.push("tres");
   await pendiente();
   assert.equal(avisos.length, 2);
-  assert.match(avisos[1].body, /0 seguimientos.*1 nuevas/);
+  assert.match(avisos[1].body, /^1 oferta nueva para revisar\.$/);
   await boton.click();
   assert.equal(pendiente,undefined);
   assert.equal(boton["aria-pressed"],"false");
