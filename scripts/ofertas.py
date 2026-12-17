@@ -31,7 +31,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 CAMPOS = [
     "fecha", "fuente", "empresa", "puesto", "ubicacion", "modalidad", "url",
     "estado", "contacto", "notas", "requisitos", "ajuste", "verificacion",
-    "fecha_publicacion", "proximo_paso", "motivo_descarte", "postulada_el",
+    "fecha_publicacion", "proximo_paso", "seguimiento_el", "motivo_descarte", "postulada_el",
     "contratacion", "moneda", "ingles", "horario_ar", "distancia_km", "motivo",
     *ranking.CAMPOS,
     "ultima_actualizacion", "mercado", "prioridad", "grupo",
@@ -114,6 +114,13 @@ def buscar_duplicado(filas, url=None, empresa=None, puesto=None, ubicacion=None)
     return None, None
 
 
+def fecha_iso(valor):
+    fecha = dt.date.fromisoformat(valor)
+    if fecha.isoformat() != valor:
+        raise ValueError("Se esperaba una fecha AAAA-MM-DD")
+    return valor
+
+
 def errores_de(fila):
     errores = []
     try:
@@ -135,6 +142,11 @@ def errores_de(fila):
         errores.append(f"verificacion inválida: {fila.get('verificacion')!r}")
     if fila.get("estado") == "descartada" and not fila.get("motivo_descarte"):
         errores.append("una oferta descartada necesita motivo_descarte")
+    if fila.get("seguimiento_el"):
+        try:
+            fecha_iso(fila["seguimiento_el"])
+        except ValueError:
+            errores.append("seguimiento_el no es una fecha AAAA-MM-DD válida")
     return errores
 
 
@@ -215,7 +227,7 @@ def cmd_set(args, registro):
         candidata["postulada_el"] = hoy()
     candidata["ultima_actualizacion"] = hoy()
     existente.update(candidata)
-    registro.escribir(filas)
+    registro.escribir(filas, manual=True)
     print(f"ACTUALIZADA: {existente['empresa']} | {existente['puesto']} | estado={existente['estado']}")
     return 0
 
@@ -268,6 +280,34 @@ def cmd_migrar_csv(args, registro):
     return 0
 
 
+def _sqlite(registro):
+    from registro import ErrorRegistro, RegistroSQLite
+    if not isinstance(registro, RegistroSQLite):
+        raise ErrorRegistro("Esta consulta necesita SQLite: agregá --db RUTA antes del comando.")
+    return registro
+
+
+def cmd_historial(args, registro):
+    eventos = _sqlite(registro).historial(args.url)
+    if not eventos:
+        print("No existe una oferta con esa URL.")
+        return 1
+    for e in eventos:
+        estado = f"{e['estado_anterior']} → {e['estado']}" if e["estado_anterior"] else e["estado"]
+        partes = [e["registrado_en"], e["tipo"], estado, e["seguimiento_el"], e["proximo_paso"], e["motivo_descarte"]]
+        print(" | ".join(filter(None, partes)))
+    return 0
+
+
+def cmd_seguimientos(args, registro):
+    filas = _sqlite(registro).seguimientos(args.hasta)
+    if not filas:
+        print(f"No hay seguimientos hasta {args.hasta}.")
+    for f in filas:
+        print(f"{f['seguimiento_el']} [{f['estado']}] {f['empresa']} | {f['puesto']} | {f['proximo_paso']} | {f['url']}")
+    return 0
+
+
 def main():
     import registro
 
@@ -308,6 +348,14 @@ def main():
     p = sub.add_parser("migrar-csv", help="copiar un CSV existente a SQLite sin modificarlo")
     p.add_argument("archivo")
     p.set_defaults(fn=cmd_migrar_csv)
+
+    p = sub.add_parser("historial", help="ver el historial local de una oferta")
+    p.add_argument("url")
+    p.set_defaults(fn=cmd_historial)
+
+    p = sub.add_parser("seguimientos", help="ver seguimientos pendientes hasta una fecha")
+    p.add_argument("--hasta", type=fecha_iso, default=hoy(), metavar="AAAA-MM-DD")
+    p.set_defaults(fn=cmd_seguimientos)
 
     args = parser.parse_args()
     return args.fn(args, registro.elegir(args))

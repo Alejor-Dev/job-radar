@@ -1,4 +1,4 @@
-# Job Radar International 2.3 · en desarrollo
+# Job Radar International 2.4 · en desarrollo
 
 El perfil de Argentina busca trabajar sin mudarse. Para activarlo, usá `"pais": "Argentina"` y el bloque
 `mercados` de `config.example.json`. Sin ese bloque se mantiene el filtro clásico.
@@ -42,6 +42,23 @@ registros ya presentes. Si encuentra una fila inválida, se detiene sin migrar n
 Las operaciones de SQLite se guardan en transacciones y no pisan cambios simultáneos.
 La base y sus archivos auxiliares no se versionan; mantené una copia de seguridad local
 con los procesos del radar cerrados.
+
+## Seguimiento manual en 2.4
+
+Después de postularte por tu cuenta, registrá el estado y, si te sirve, cuándo hacer el próximo contacto:
+
+~~~bash
+python scripts/ofertas.py --db ofertas.sqlite3 set https://example.org/oferta estado=aplicada seguimiento_el=2027-01-10 "proximo_paso=Consultar por la entrevista"
+python scripts/ofertas.py --db ofertas.sqlite3 historial https://example.org/oferta
+python scripts/ofertas.py --db ofertas.sqlite3 seguimientos --hasta 2027-01-10
+~~~
+
+Sin `--hasta`, muestra los seguimientos pendientes hasta hoy. Para quitar una fecha, asigná
+`seguimiento_el=`; las ofertas rechazadas o descartadas no aparecen en la lista.
+El historial distingue el registro inicial, la migración desde CSV y los cambios de estado.
+También guarda los cambios manuales de fecha o próximo paso. Los estados anteriores a la
+migración no se inventan: se conserva solamente el último estado conocido. Ninguno de
+estos comandos envía mensajes ni marca el estado por abrir un enlace.
 
 ## Ranking y Top 10 de la versión 2.3
 

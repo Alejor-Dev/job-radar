@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Registro compartido: CSV clásico o SQLite local, sin servicios externos."""
 from contextlib import closing, contextmanager
+import datetime as dt
 import json
 from pathlib import Path
 import sqlite3
@@ -10,7 +11,7 @@ from config import CONFIG
 
 DB_DEFECTO = ofertas.CSV_DEFECTO.with_suffix(".sqlite3")
 APLICACION = 0x4A524144  # JRAD; no inicializar una base que pertenece a otra aplicación.
-VERSION = 1
+VERSION = 2
 CAMPOS = ", ".join(f'"{c}"' for c in ofertas.CAMPOS)
 COLUMNAS = ", ".join(f'''"{c}" TEXT NOT NULL DEFAULT '' ''' for c in ofertas.CAMPOS)
 PARAMETROS = ", ".join("?" for _ in ofertas.CAMPOS)
@@ -30,7 +31,7 @@ class RegistroCSV:
     def leer(self):
         return ofertas.leer(self.ruta)
 
-    def escribir(self, filas):
+    def escribir(self, filas, *, origen="alta", manual=False):
         ofertas.escribir(self.ruta, filas)
 
 
@@ -47,32 +48,81 @@ class RegistroSQLite:
             with closing(sqlite3.connect(self.ruta, timeout=5)) as con:
                 con.row_factory = sqlite3.Row
                 con.execute("PRAGMA foreign_keys = ON")
-                if con.execute("PRAGMA application_id").fetchone()[0] != APLICACION:
-                    # BEGIN IMMEDIATE vuelve a comprobar bajo bloqueo si dos procesos estrenan la base.
+                app, version = self._identidad(con)
+                if (app, version) != (APLICACION, VERSION):
                     con.execute("BEGIN IMMEDIATE")
                     with con:
-                        if con.execute("PRAGMA application_id").fetchone()[0] != APLICACION:
-                            ajena = (con.execute("PRAGMA application_id").fetchone()[0]
-                                     or con.execute("PRAGMA user_version").fetchone()[0]
-                                     or con.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone())
-                            if ajena:
-                                raise ErrorRegistro("El archivo SQLite no es un registro de Job Radar.")
-                            con.execute(f"""CREATE TABLE ofertas (
-                                id INTEGER PRIMARY KEY,
-                                url_clave TEXT NOT NULL UNIQUE,
-                                oferta_clave TEXT NOT NULL UNIQUE,
-                                revision INTEGER NOT NULL DEFAULT 1,
-                                {COLUMNAS}
-                            )""")
-                            con.execute(f"PRAGMA application_id = {APLICACION}")
-                            con.execute(f"PRAGMA user_version = {VERSION}")
-                if con.execute("PRAGMA user_version").fetchone()[0] != VERSION:
-                    raise ErrorRegistro("Versión de la base incompatible. Actualizá Job Radar o elegí otra base.")
+                        self._migrar_esquema(con)
                 yield con
         except sqlite3.IntegrityError as exc:
             raise ErrorRegistro("Hay una oferta duplicada; no se guardaron cambios. Volvé a leer el registro.") from exc
         except sqlite3.Error as exc:
             raise ErrorRegistro(f"No se pudo abrir o actualizar la base SQLite: {exc}.") from exc
+
+    @staticmethod
+    def _identidad(con):
+        return (con.execute("PRAGMA application_id").fetchone()[0],
+                con.execute("PRAGMA user_version").fetchone()[0])
+
+    def _migrar_esquema(self, con):
+        app, version = self._identidad(con)
+        if (app, version) == (0, 0) and not con.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone():
+            con.execute(f"""CREATE TABLE ofertas (
+                id INTEGER PRIMARY KEY,
+                url_clave TEXT NOT NULL UNIQUE,
+                oferta_clave TEXT NOT NULL UNIQUE,
+                revision INTEGER NOT NULL DEFAULT 1,
+                {COLUMNAS}
+            )""")
+            con.execute(f"PRAGMA application_id = {APLICACION}")
+        elif app != APLICACION:
+            raise ErrorRegistro("El archivo SQLite no es un registro de Job Radar.")
+        elif version == 1:
+            con.execute("ALTER TABLE ofertas ADD COLUMN seguimiento_el TEXT NOT NULL DEFAULT ''")
+        elif version == VERSION:
+            return
+        else:
+            raise ErrorRegistro("Versión de la base incompatible. Actualizá Job Radar o elegí otra base.")
+        con.execute("""CREATE TABLE historial (
+            id INTEGER PRIMARY KEY,
+            oferta_id INTEGER NOT NULL REFERENCES ofertas(id),
+            registrado_en TEXT NOT NULL,
+            tipo TEXT NOT NULL,
+            estado_anterior TEXT NOT NULL DEFAULT '',
+            estado TEXT NOT NULL,
+            proximo_paso TEXT NOT NULL DEFAULT '',
+            seguimiento_el TEXT NOT NULL DEFAULT '',
+            motivo_descarte TEXT NOT NULL DEFAULT ''
+        )""")
+        con.execute("CREATE INDEX historial_oferta ON historial (oferta_id, id)")
+        con.execute("CREATE INDEX ofertas_seguimiento ON ofertas (seguimiento_el) WHERE seguimiento_el <> ''")
+        if version == 1:
+            # Evento de incorporación al historial, no fechas ni transiciones inventadas.
+            con.execute("""INSERT INTO historial (oferta_id, registrado_en, tipo, estado, proximo_paso, motivo_descarte)
+                            SELECT id, ?, 'registro_previo', estado, proximo_paso, motivo_descarte FROM ofertas""",
+                        (ahora(),))
+        con.execute(f"PRAGMA user_version = {VERSION}")
+
+    @staticmethod
+    def _anotar(con, url, fila, tipo, estado_anterior=""):
+        con.execute("""INSERT INTO historial
+                    (oferta_id, registrado_en, tipo, estado_anterior, estado, proximo_paso, seguimiento_el, motivo_descarte)
+                    SELECT id, ?, ?, ?, ?, ?, ?, ? FROM ofertas WHERE url_clave = ?""",
+                    (ahora(), tipo, estado_anterior, fila["estado"], fila["proximo_paso"],
+                     fila["seguimiento_el"], fila["motivo_descarte"], url))
+
+    def historial(self, url):
+        with self._conexion() as con:
+            filas = con.execute("""SELECT h.* FROM historial AS h JOIN ofertas AS o ON h.oferta_id = o.id
+                                   WHERE o.url_clave = ? ORDER BY h.id""", (ofertas.normalizar_url(url),))
+            return [dict(f) for f in filas]
+
+    def seguimientos(self, hasta):
+        with self._conexion() as con:
+            filas = con.execute(f"""SELECT {CAMPOS} FROM ofertas WHERE seguimiento_el <> ''
+                                   AND seguimiento_el <= ? AND estado NOT IN ('rechazada', 'descartada')
+                                   ORDER BY seguimiento_el, id""", (hasta,))
+            return [dict(f) for f in filas]
 
     def leer(self):
         with self._conexion() as con:
@@ -80,7 +130,7 @@ class RegistroSQLite:
         self._previas = {f["url_clave"]: (f["revision"], {c: f[c] for c in ofertas.CAMPOS}) for f in filas}
         return [dict(f) for _, f in self._previas.values()]
 
-    def escribir(self, filas):
+    def escribir(self, filas, *, origen="alta", manual=False):
         """Guarda solo altas y cambios; no pisa ediciones simultáneas ni elimina filas."""
         if self._previas is None:
             raise ErrorRegistro("Leé la base antes de editarla.")
@@ -110,7 +160,7 @@ class RegistroSQLite:
                     clave = json.dumps(ofertas.clave_oferta(fila) or (url,), ensure_ascii=False)
                     valores = tuple(fila[c] for c in ofertas.CAMPOS)
                     if url in self._previas:
-                        revision = self._previas[url][0]
+                        revision, previa = self._previas[url]
                         resultado = con.execute(
                             f"""UPDATE ofertas SET oferta_clave = ?, revision = revision + 1, {ASIGNACIONES}
                             WHERE url_clave = ? AND revision = ?""",
@@ -118,12 +168,21 @@ class RegistroSQLite:
                         )
                         if resultado.rowcount != 1:
                             raise ErrorRegistro("Otra ejecución ya cambió una oferta. Volvé a leer el registro.")
+                        if previa["estado"] != fila["estado"]:
+                            self._anotar(con, url, fila, "estado", previa["estado"])
+                        elif manual and any(previa[c] != fila[c] for c in ("seguimiento_el", "proximo_paso", "motivo_descarte")):
+                            self._anotar(con, url, fila, "seguimiento")
                         nuevas[url] = (revision + 1, fila)
                     else:
                         con.execute(f"INSERT INTO ofertas (url_clave, oferta_clave, {CAMPOS}) VALUES (?, ?, {PARAMETROS})",
                                     (url, clave, *valores))
+                        self._anotar(con, url, fila, origen)
                         nuevas[url] = (1, fila)
         self._previas.update(nuevas)
+
+
+def ahora():
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
 
 
 def argumentos(parser):
@@ -180,5 +239,5 @@ def migrar_csv(ruta, destino):
             claves.add(clave)
         filas.append(fila)
         agregadas += 1
-    destino.escribir(filas)
+    destino.escribir(filas, origen="migrada_csv")
     return agregadas, duplicadas

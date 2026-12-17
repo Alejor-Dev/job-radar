@@ -58,6 +58,7 @@ class SQLite(unittest.TestCase):
         self.assertEqual(registro.migrar_csv(ruta, self.almacen), (1, 0))
         filas = self.almacen.leer()
         self.assertEqual(filas[0], ofertas.leer(ruta)[0])
+        self.assertEqual([e["tipo"] for e in self.almacen.historial(filas[0]["url"])], ["migrada_csv"])
         filas[0]["estado"] = "entrevista"
         self.almacen.escribir(filas)
         self.assertEqual(registro.migrar_csv(ruta, self.almacen), (0, 1))
@@ -94,6 +95,7 @@ class SQLite(unittest.TestCase):
         observadas = self.almacen.leer()
         self.assertEqual(observadas[0]["notas"], "")
         self.assertEqual(observadas[1]["estado"], "aplicada")
+        self.assertEqual([e["estado"] for e in self.almacen.historial(observadas[1]["url"])], ["nueva", "aplicada"])
 
     def test_protege_base_ajena(self):
         with contextlib.closing(sqlite3.connect(self.db)) as conn:
@@ -123,6 +125,61 @@ class SQLite(unittest.TestCase):
         self.assertEqual(resultado.returncode, 0, resultado.stderr)
         self.assertIn("[aplicada/-] Ficticia", resultado.stdout)
 
+
+    def test_historial_solo_registra_transiciones_y_seguimientos_manuales(self):
+        self.rellenar(aviso())
+        filas = self.almacen.leer()
+        filas[0]["proximo_paso"] = "Se generó un borrador local"
+        self.almacen.escribir(filas)
+        filas[0].update(estado="aplicada", seguimiento_el="2027-01-10", proximo_paso="Consultar por entrevista")
+        self.almacen.escribir(filas, manual=True)
+        filas[0].update(seguimiento_el="2027-01-11", proximo_paso="Enviar una consulta manual")
+        self.almacen.escribir(filas, manual=True)
+        self.almacen.escribir(filas, manual=True)
+        eventos = self.almacen.historial("https://www.example.org/oferta/1/apply?utm_source=prueba")
+        self.assertEqual([e["tipo"] for e in eventos], ["alta", "estado", "seguimiento"])
+        self.assertEqual((eventos[1]["estado_anterior"], eventos[1]["estado"]), ("nueva", "aplicada"))
+        self.assertEqual(eventos[2]["seguimiento_el"], "2027-01-11")
+        self.assertEqual(eventos[2]["proximo_paso"], "Enviar una consulta manual")
+        self.assertTrue(all(e["registrado_en"].endswith("+00:00") for e in eventos))
+        self.assertEqual(self.almacen.historial("https://example.org/no-existe"), [])
+
+    def test_seguimientos_hasta_fecha_y_solo_abiertos(self):
+        self.rellenar(aviso(1, estado="aplicada", seguimiento_el="2027-01-11"),
+                      aviso(2, estado="entrevista", seguimiento_el="2027-01-10"),
+                      aviso(3, estado="rechazada", seguimiento_el="2027-01-08"),
+                      aviso(4, estado="descartada", motivo_descarte="No encaja", seguimiento_el="2027-01-08"),
+                      aviso(5, seguimiento_el="2027-01-12"))
+        self.assertEqual([f["empresa"] for f in self.almacen.seguimientos("2027-01-11")],
+                         ["Ejemplo 2", "Ejemplo 1"])
+        self.assertEqual(self.almacen.seguimientos("2027-01-09"), [])
+        filas = self.almacen.leer()
+        filas[0]["seguimiento_el"] = "2027-02-30"
+        with self.assertRaisesRegex(registro.ErrorRegistro, "fecha"):
+            self.almacen.escribir(filas, manual=True)
+        self.assertEqual(self.almacen.leer()[0]["seguimiento_el"], "2027-01-11")
+
+    def test_actualiza_base_v1_sin_inventar_historial(self):
+        # Esquema del primer commit de SQLite: no tenía seguimiento ni timeline.
+        columnas_v1 = registro.COLUMNAS.replace('"seguimiento_el" TEXT NOT NULL DEFAULT \'\' , ', "")
+        with contextlib.closing(sqlite3.connect(self.db)) as con:
+            con.execute("PRAGMA application_id = {}".format(registro.APLICACION))
+            con.execute("PRAGMA user_version = 1")
+            con.execute(f"""CREATE TABLE ofertas (id INTEGER PRIMARY KEY, url_clave TEXT UNIQUE,
+                        oferta_clave TEXT UNIQUE, revision INTEGER NOT NULL DEFAULT 1, {columnas_v1})""")
+            con.execute("""INSERT INTO ofertas (url_clave, oferta_clave, url, empresa, puesto, estado, postulada_el)
+                         VALUES ('https://example.org/dev','clave','https://example.org/dev','Prueba',
+                                 'Backend Developer','entrevista','2025-04-01')""")
+            con.commit()
+        filas = self.almacen.leer()
+        self.assertEqual(filas[0]["postulada_el"], "2025-04-01")
+        self.assertEqual(filas[0]["seguimiento_el"], "")
+        historial = self.almacen.historial(filas[0]["url"])
+        self.assertEqual(len(historial), 1)
+        self.assertEqual(historial[0]["tipo"], "registro_previo")
+        self.assertEqual(historial[0]["estado"], "entrevista")
+        self.assertEqual(historial[0]["estado_anterior"], "")
+        self.assertEqual(self.almacen.historial(filas[0]["url"]), historial)
 
     def test_busqueda_diaria_y_agente_comparten_la_misma_base(self):
         self.carpeta.joinpath("fuentes.json").write_text('{"greenhouse":["ficticia"]}', encoding="utf-8")
